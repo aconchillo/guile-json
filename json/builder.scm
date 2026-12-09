@@ -90,10 +90,24 @@
               (put-string port (build-json-unicode c))
               (put-char port c)))))
 
+;; TODO: Use string-for-each in Guile once it's implemented in Scheme
+(define* (string-for-each* proc
+                           s
+                           #:optional
+                           (start 0)
+                           (end (string-length s)))
+  "@var{proc} is mapped over @var{s} in left-to-right order.  The return
+value is not specified."
+  (let loop ((i start))
+    (unless (= i end)
+      (proc (string-ref s i))
+      (loop (1+ i))))
+  *unspecified*)
+
 (define (json-build-string scm port solidus unicode)
   (put-string port "\"")
-  (for-each (lambda (c) (build-string c port solidus unicode))
-            (string->list (->string scm)))
+  (string-for-each* (lambda (c) (build-string c port solidus unicode))
+                    (->string scm))
   (put-string port "\""))
 
 ;;
