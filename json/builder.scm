@@ -77,7 +77,8 @@
 
 (define (build-string c port solidus unicode)
   (case c
-    ((#\" #\\) (format port "\\~c" c))
+    ((#\") (put-string port "\\\""))
+    ((#\\) (put-string port "\\\\"))
     ((#\bs) (put-string port "\\b"))
     ((#\ff) (put-string port "\\f"))
     ((#\lf) (put-string port "\\n"))
