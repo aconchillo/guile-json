@@ -77,7 +77,8 @@
 
 (define (build-string c port solidus unicode)
   (case c
-    ((#\" #\\) (format port "\\~c" c))
+    ((#\") (put-string port "\\\""))
+    ((#\\) (put-string port "\\\\"))
     ((#\bs) (put-string port "\\b"))
     ((#\ff) (put-string port "\\f"))
     ((#\lf) (put-string port "\\n"))
@@ -86,14 +87,41 @@
     ((#\/) (if solidus
                (put-string port "\\/")
                (put-char port c)))
-    (else (if unicode
-              (put-string port (build-json-unicode c))
-              (put-char port c)))))
+    (else
+     (cond
+      (unicode (put-string port (build-json-unicode c)))
+      ;; Control characters without a short escape must still be escaped.
+      ((char<? c #\space)
+       (put-string port (unicode->json-string (char->integer c))))
+      (else (put-char port c))))))
 
 (define (json-build-string scm port solidus unicode)
+  (define (needs-escape? c)
+    (or (char<? c #\space)
+        (eq? c #\")
+        (eq? c #\\)
+        (and solidus (eq? c #\/))
+        (and unicode (char>? c #\xff))))
+
   (put-string port "\"")
-  (for-each (lambda (c) (build-string c port solidus unicode))
-            (string->list (->string scm)))
+  ;; Most characters can be written as they are, so rather than
+  ;; writing the string one character at a time, write each run of
+  ;; characters that need no escaping with a single put-string call.
+  (let* ((str (->string scm))
+         (len (string-length str)))
+    (let loop ((start 0) (end 0))
+      (if (= end len)
+          (when (> end start)
+            (put-string port str start (- end start)))
+          (let ((char (string-ref str end)))
+            (if (needs-escape? char)
+                (begin
+                  (when (> end start)
+                    (put-string port str start (- end start)))
+                  ;; Write the individual char to port
+                  (build-string char port solidus unicode)
+                  (loop (1+ end) (1+ end)))
+                (loop start (1+ end)))))))
   (put-string port "\""))
 
 ;;
@@ -160,8 +188,8 @@
 
 (define (json-build-number scm port)
   (if (and (rational? scm) (not (integer? scm)))
-      (put-string port (number->string (exact->inexact scm)))
-      (put-string port (number->string scm))))
+      (display (exact->inexact scm) port)
+      (display scm port)))
 
 ;;
 ;; Main builder functions
