@@ -188,8 +188,8 @@
 
 (define (json-build-number scm port)
   (if (and (rational? scm) (not (integer? scm)))
-      (put-string port (number->string (exact->inexact scm)))
-      (put-string port (number->string scm))))
+      (display (exact->inexact scm) port)
+      (display scm port)))
 
 ;;
 ;; Main builder functions
