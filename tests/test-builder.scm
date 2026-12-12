@@ -1,6 +1,6 @@
 ;;; (tests test-builder) --- Guile JSON implementation.
 
-;; Copyright (C) 2018-2020 Aleix Conchillo Flaque <aconchillo@gmail.com>
+;; Copyright (C) 2018-2026 Aleix Conchillo Flaque <aconchillo@gmail.com>
 ;;
 ;; This file is part of guile-json.
 ;;
@@ -64,6 +64,13 @@
 "))
 (test-equal "\"carriage return:\\r\"" (scm->json-string "carriage return:\r"))
 (test-equal "\"horizontal tab:\\t\"" (scm->json-string "horizontal tab:	"))
+
+;; Strings (control characters without a short escape)
+(test-equal "\"null:\\u0000\"" (scm->json-string "null:\x00"))
+(test-equal "\"start of heading:\\u0001\"" (scm->json-string "start of heading:\x01"))
+(test-equal "\"unit separator:\\u001f\"" (scm->json-string "unit separator:\x1f"))
+(test-equal "\"start of heading:\\u0001\"" (scm->json-string "start of heading:\x01" #:unicode #t))
+(test-equal "\"a\\u0001b\\\"c\\u001fd\"" (scm->json-string "a\x01b\"c\x1fd"))
 
 ;; Boolean
 (test-equal "true" (scm->json-string #t))
