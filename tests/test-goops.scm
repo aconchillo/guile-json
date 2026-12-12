@@ -229,7 +229,7 @@
   (json->object <account-type> (object->json test-account-type)))
 
 (let ((fail-count (test-runner-fail-count (test-runner-current))))
-  (test-end "test-record")
+  (test-end "test-goops")
   (exit (zero? fail-count)))
 
 ;;; (tests test-record) ends here
