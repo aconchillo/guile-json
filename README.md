@@ -95,8 +95,8 @@ the module:
 
   - *null* : value for JSON's null, it defaults to the 'null symbol.
 
-  - *ordered* : indicate whether JSON objects order should be preserved or not
-    (the default).
+  - *ordered* : indicate whether JSON objects order should be preserved (the
+    default) or not.
 
   - *concatenated* : if true it tells the parser that more JSON documents might
     be present after a properly parsed document, otherwise the parser will fail
@@ -110,8 +110,8 @@ the module:
 
   - *null* : value for JSON's null, it defaults to the 'null symbol.
 
-  - *ordered* : indicate whether JSON objects order should be preserved or not
-    (the default).
+  - *ordered* : indicate whether JSON objects order should be preserved (the
+    default) or not.
 
 
 ## Building JSON documents
@@ -164,8 +164,8 @@ the module:
 
   - *null* : value for JSON's null, it defaults to the 'null symbol.
 
-  - *ordered* : indicate whether JSON objects order should be preserved or not
-    (the default).
+  - *ordered* : indicate whether JSON objects order should be preserved (the
+    default) or not.
 
   - *handle-truncate* : defines how to handle data loss. Possible values:
 
