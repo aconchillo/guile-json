@@ -210,11 +210,17 @@
        ;; Anything other than colon is an error.
        (else (json-exception port))))))
 
-(define (uniquify-keys pairs res)
-  (cond ((null? pairs) res)
-        ((assoc (caar pairs) res)
-         (uniquify-keys (cdr pairs) res))
-        (else (uniquify-keys (cdr pairs) (cons (car pairs) res)))))
+;; Remove duplicate keys from PAIRS, which are in reverse reading order. A
+;; duplicate key keeps the position of its first occurrence and the value of
+;; its last one (same as Python or Ruby). The result is in reverse order.
+(define (uniquify-keys pairs)
+  (let loop ((pairs (reverse! pairs)) (res '()))
+    (cond ((null? pairs) res)
+          ((assoc (caar pairs) res)
+           => (lambda (seen)
+                (set-cdr! seen (cdar pairs))
+                (loop (cdr pairs) res)))
+          (else (loop (cdr pairs) (cons (car pairs) res))))))
 
 (define (json-read-object port null ordered)
   (expect-delimiter port #\{)
@@ -227,8 +233,8 @@
         (read-char port)
         (cond
          (added (if ordered
-                    (uniquify-keys pairs '())
-                    (reverse! (uniquify-keys pairs '()))))
+                    (reverse! (uniquify-keys pairs))
+                    (uniquify-keys pairs)))
          (else (json-exception port))))
        ;; Read one pair and continue.
        ((eqv? ch #\")
