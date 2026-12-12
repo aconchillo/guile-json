@@ -1,4 +1,39 @@
 
+* Version 4.8.0 (Dec 12, 2026)
+
+  - Introduce (json goops) module to map JSON documents to GOOPS objects and
+    vice versa: (scm->object), (json->object), (object->scm) and
+    (object->json). Slots can specify #:json-key, #:json-serializable,
+    #:json-deserializable, #:json-serializer, #:json-deserializer and #:type
+    options.
+    (thanks to Iakob Davitis Dze Gogichaishvili)
+
+  - Duplicate keys in JSON objects are now handled correctly: only the last
+    value for a key is kept. Previously all key/value pairs were returned.
+    (Fixes #84, thanks to Panagiotis Koutsourakis)
+
+  - Control characters (U+0000 to U+001F) without a short escape sequence are
+    now always escaped as \uXXXX. Previously they were written as they were
+    unless #:unicode was given, which produced invalid JSON.
+
+  - Faster JSON building that also generates less garbage: strings are now
+    written in chunks instead of one character at a time and numbers are
+    written directly to the port.
+    (thanks to Christopher Baines)
+
+  - Fix json-seq->scm with #:handle-truncate 'throw, which was always raising
+    an exception instead of only when a truncation was found.
+    (thanks to Christopher Baines)
+
+  - Add manifest.scm for Guix users.
+    (thanks to Lee Thompson)
+
+  - Fix define-json-mapping documentation in README.
+    (thanks to Christopher Baines)
+
+  - Drop support for Guile 2.0. Guile 2.2 or 3.0 is now required.
+
+
 * Version 4.7.3 (Nov 27, 2022)
 
   - Fix a regression introduced in 4.7.1 where (json->RECORD) was not working
