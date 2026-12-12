@@ -334,7 +334,7 @@ create the same but directly using records we would use:
       examples).
 
 - (**define-json-mapping** rtd ctor pred json->record [<=> record->json [<=>
-  scm->record]] (field getter key ...) ...) : Define a new mapping between a
+  scm->record [<=> record->scm]]] (field getter key ...) ...) : Define a new mapping between a
   JSON object and a record type, à la SRFI-9.
 
   - *rtd* : the name of the record type.
