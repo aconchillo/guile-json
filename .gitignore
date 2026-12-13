@@ -15,3 +15,9 @@ Makefile.in
 *.trs
 
 guile-json-*
+
+# Generated documentation
+/doc/*.info
+/doc/stamp-vti
+/doc/version.texi
+/doc/*.html

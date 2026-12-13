@@ -19,7 +19,10 @@
 # along with guile-json. If not, see https://www.gnu.org/licenses/.
 #
 
-SUBDIRS = json tests
+SUBDIRS = json tests doc
+
+# Build the HTML manual instead of DVI in distcheck, so TeX is not needed.
+AM_DISTCHECK_DVI_TARGET = html
 
 ACLOCAL_AMFLAGS = -I build-aux
 

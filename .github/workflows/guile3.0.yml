@@ -13,7 +13,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt update
-          sudo apt install automake autoconf libtool pkg-config make gcc
+          sudo apt install automake autoconf libtool pkg-config make gcc texinfo
           sudo apt install guile-3.0 guile-3.0-libs guile-3.0-dev
       - name: Checkout repository
         uses: actions/checkout@v2
