@@ -210,11 +210,13 @@
        ;; Anything other than colon is an error.
        (else (json-exception port))))))
 
-;; Remove duplicate keys from PAIRS, which are in reverse reading order. A
-;; duplicate key keeps the position of its first occurrence and the value of
-;; its last one (same as Python or Ruby). The result is in reverse order.
-(define (uniquify-keys pairs)
-  (let loop ((pairs (reverse! pairs)) (res '()))
+;; Objects with at least this many key/value pairs use a hash table to find
+;; duplicate keys. Smaller objects are faster with a linear search, because it
+;; doesn't allocate and most keys differ in the first characters.
+(define %uniquify-hash-threshold 20)
+
+(define (uniquify-keys/list pairs)
+  (let loop ((pairs pairs) (res '()))
     (cond ((null? pairs) res)
           ((assoc (caar pairs) res)
            => (lambda (seen)
@@ -222,9 +224,30 @@
                 (loop (cdr pairs) res)))
           (else (loop (cdr pairs) (cons (car pairs) res))))))
 
+(define (uniquify-keys/hash pairs size)
+  (let ((seen (make-hash-table size)))
+    (let loop ((pairs pairs) (res '()))
+      (cond ((null? pairs) res)
+            ((hash-ref seen (caar pairs))
+             => (lambda (pair)
+                  (set-cdr! pair (cdar pairs))
+                  (loop (cdr pairs) res)))
+            (else
+             (hash-set! seen (caar pairs) (car pairs))
+             (loop (cdr pairs) (cons (car pairs) res)))))))
+
+;; Remove duplicate keys from PAIRS, which are in reverse reading order and
+;; contain SIZE elements. A duplicate key keeps the position of its first
+;; occurrence and the value of its last one (same as Python or Ruby). The
+;; result is in reverse order.
+(define (uniquify-keys pairs size)
+  (if (< size %uniquify-hash-threshold)
+      (uniquify-keys/list (reverse! pairs))
+      (uniquify-keys/hash (reverse! pairs) size)))
+
 (define (json-read-object port null ordered)
   (expect-delimiter port #\{)
-  (let loop ((pairs '()) (added #t))
+  (let loop ((pairs '()) (size 0) (added #t))
     (skip-whitespaces port)
     (let ((ch (peek-char port)))
       (cond
@@ -233,18 +256,18 @@
         (read-char port)
         (cond
          (added (if ordered
-                    (reverse! (uniquify-keys pairs))
-                    (uniquify-keys pairs)))
+                    (reverse! (uniquify-keys pairs size))
+                    (uniquify-keys pairs size)))
          (else (json-exception port))))
        ;; Read one pair and continue.
        ((eqv? ch #\")
         (let ((pair (read-pair port null ordered)))
-          (loop (cons pair pairs) #t)))
+          (loop (cons pair pairs) (1+ size) #t)))
        ;; Skip comma and read more pairs.
        ((eqv? ch #\,)
         (read-char port)
         (cond
-         (added (loop pairs #f))
+         (added (loop pairs size #f))
          (else (json-exception port))))
        ;; Invalid object.
        (else (json-exception port))))))

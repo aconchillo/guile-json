@@ -112,6 +112,29 @@
 (test-equal '(("a" . 3) ("b" . 4) ("c" . 5)) (json-string->scm "{\"a\": 1, \"b\": 2, \"a\": 3, \"c\": 5, \"b\": 4}"))
 (test-equal '(("a" . (("x" . 2) ("y" . 3)))) (json-string->scm "{\"a\": {\"x\": 1, \"y\": 3, \"x\": 2}}"))
 
+;; Objects with duplicate keys of different sizes. Large objects use a hash
+;; table to find duplicate keys, so test on both sides of the threshold. The
+;; JSON object has N unique keys plus the first and last keys repeated at the
+;; end with new values.
+(define (duplicate-keys-json n)
+  (let ((pairs (map (lambda (i) (format #f "\"k~a\": ~a" i i)) (iota n))))
+    (string-append "{" (string-join pairs ", ")
+                   (format #f ", \"k0\": -1, \"k~a\": -2}" (1- n)))))
+
+(define (duplicate-keys-expected n)
+  (map (lambda (i)
+         (cons (format #f "k~a" i)
+               (cond ((= i 0) -1) ((= i (1- n)) -2) (else i))))
+       (iota n)))
+
+(for-each
+ (lambda (n)
+   (test-equal (duplicate-keys-expected n)
+     (json-string->scm (duplicate-keys-json n)))
+   (test-equal (reverse (duplicate-keys-expected n))
+     (json-string->scm (duplicate-keys-json n) #:ordered #f)))
+ '(2 17 18 19 20 21 100 50000))
+
 ;; Since the following JSON object contains more than one key-value pair, we
 ;; can't use "test-equal" directly since the output could be unordered.
 (define book (json-string->scm "{\"title\":\"A book\",\"author\":\"An author\",\"price\":29.99}"))
