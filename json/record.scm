@@ -1,6 +1,6 @@
 ;;; (json record) --- Guile JSON implementation.
 
-;; Copyright (C) 2020-2021 Aleix Conchillo Flaque <aconchillo@gmail.com>
+;; Copyright (C) 2020-2026 Aleix Conchillo Flaque <aconchillo@gmail.com>
 ;; Copyright (C) 2018, 2019 Ludovic Courtès <ludo@gnu.org>
 ;;
 ;; This file is part of guile-json.
@@ -35,6 +35,25 @@
 
 (define <=> '<=>)
 
+;; Return KEY, the JSON key of FIELD, if it's a string or a symbol. Otherwise
+;; throw an error, since no JSON object will ever have that key. This usually
+;; happens when a scm->value procedure is given without a key in a field
+;; specification, so it is taken as the key.
+(define (field-key field key)
+  (if (or (string? key) (symbol? key))
+      key
+      (scm-error 'wrong-type-arg "define-json-mapping"
+                 "Key of field `~a' must be a string, got ~s (when giving a \
+scm->value procedure the key is required, e.g. (~a getter \"~a\" scm->value))"
+                 (list field key field field)
+                 (list key))))
+
+;; Return the value of the given FIELD with KEY from TABLE (an alist), or
+;; *unspecified* if TABLE doesn't have KEY.
+(define (field-value table field key)
+  (let ((pair (assoc (field-key field key) table)))
+    (if (pair? pair) (cdr pair) *unspecified*)))
+
 (define-syntax-rule (define-json-reader json->record ctor spec ...)
   "Define JSON->RECORD as a procedure that converts a JSON representation,
 read from a port, string, or alist, into a record created by CTOR and following
@@ -49,13 +68,13 @@ SPEC, a series of field specifications."
                         input))))
       (let-syntax ((extract-field (syntax-rules ()
                                     ((_ table (field key scm->value value->scm))
-                                     (scm->value (if (pair? (assoc key table)) (cdr (assoc key table)) *unspecified*)))
+                                     (scm->value (field-value table 'field key)))
                                     ((_ table (field key scm->value))
-                                     (scm->value (if (pair? (assoc key table)) (cdr (assoc key table)) *unspecified*)))
+                                     (scm->value (field-value table 'field key)))
                                     ((_ table (field key))
-                                     (if (pair? (assoc key table)) (cdr (assoc key table)) *unspecified*))
+                                     (field-value table 'field key))
                                     ((_ table (field))
-                                     (if (pair? (assoc (symbol->string 'field) table)) (cdr (assoc (symbol->string 'field) table)) *unspecified*)))))
+                                     (field-value table 'field (symbol->string 'field))))))
         (ctor (extract-field table spec) ...)))))
 
 (define-syntax-rule (define-json-writer record->json spec ...)
@@ -64,11 +83,11 @@ representation following SPEC, a series of field specifications."
   (define (record->json record)
     (let-syntax ((extract-field (syntax-rules ()
                                   ((_ (field getter key scm->value value->scm))
-                                   (cons key (if (unspecified? (getter record)) *unspecified* (value->scm (getter record)))))
+                                   (cons (field-key 'field key) (if (unspecified? (getter record)) *unspecified* (value->scm (getter record)))))
                                   ((_ (field getter key scm->value))
-                                   (cons key (getter record)))
+                                   (cons (field-key 'field key) (getter record)))
                                   ((_ (field getter key))
-                                   (cons key (getter record)))
+                                   (cons (field-key 'field key) (getter record)))
                                   ((_ (field getter))
                                    (cons (symbol->string 'field) (getter record))))))
       (let* ((full-object `(,(extract-field spec) ...))
@@ -82,13 +101,13 @@ created by CTOR and following SPEC, a series of field specifications."
   (define (scm->record table)
     (let-syntax ((extract-field (syntax-rules ()
                                   ((_ table (field key scm->value value->scm))
-                                   (scm->value (if (pair? (assoc key table)) (cdr (assoc key table)) *unspecified*)))
+                                   (scm->value (field-value table 'field key)))
                                   ((_ table (field key scm->value))
-                                   (scm->value (if (pair? (assoc key table)) (cdr (assoc key table)) *unspecified*)))
+                                   (scm->value (field-value table 'field key)))
                                   ((_ table (field key))
-                                   (if (pair? (assoc key table)) (cdr (assoc key table)) *unspecified*))
+                                   (field-value table 'field key))
                                   ((_ table (field))
-                                   (if (pair? (assoc (symbol->string 'field) table)) (cdr (assoc (symbol->string 'field) table)) *unspecified*)))))
+                                   (field-value table 'field (symbol->string 'field))))))
       (ctor (extract-field table spec) ...))))
 
 (define-syntax-rule (define-native-writer record->scm spec ...)
@@ -97,11 +116,11 @@ representation following SPEC, a series of field specifications."
   (define (record->scm record)
     (let-syntax ((extract-field (syntax-rules ()
                                   ((_ (field getter key scm->value value->scm))
-                                   (cons key (if (unspecified? (getter record)) *unspecified* (value->scm (getter record)))))
+                                   (cons (field-key 'field key) (if (unspecified? (getter record)) *unspecified* (value->scm (getter record)))))
                                   ((_ (field getter key scm->value))
-                                   (cons key (getter record)))
+                                   (cons (field-key 'field key) (getter record)))
                                   ((_ (field getter key))
-                                   (cons key (getter record)))
+                                   (cons (field-key 'field key) (getter record)))
                                   ((_ (field getter))
                                    (cons (symbol->string 'field) (getter record))))))
       (let ((full-object `(,(extract-field spec) ...)))

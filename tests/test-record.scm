@@ -1,6 +1,6 @@
 ;;; (tests test-record) --- Guile JSON implementation.
 
-;; Copyright (C) 2020-2022 Aleix Conchillo Flaque <aconchillo@gmail.com>
+;; Copyright (C) 2020-2026 Aleix Conchillo Flaque <aconchillo@gmail.com>
 ;;
 ;; This file is part of guile-json.
 ;;
@@ -122,6 +122,37 @@
 (test-equal "jane" (account-username test-account-idem))
 (test-equal *unspecified* (account-omitted test-account-idem))
 (test-equal #f (account-boolean test-account-idem))
+
+;; Keys must be strings or symbols. A scm->value procedure given without a key
+;; is taken as the key, so it should fail instead of silently returning
+;; *unspecified* for the field.
+(define-json-mapping <license>
+  make-license
+  license?
+  json->license <=> license->json <=> scm->license <=> license->scm
+  (name license-name (lambda (x) (string-upcase x))))
+
+;; Return the field name of the invalid key error raised by THUNK, if any.
+(define (invalid-key-field thunk)
+  (catch 'wrong-type-arg
+    (lambda () (thunk) #f)
+    (lambda (key subr message args rest) (car args))))
+
+(test-equal 'name (invalid-key-field (lambda () (json->license "{\"name\":\"mit\"}"))))
+(test-equal 'name (invalid-key-field (lambda () (scm->license '(("name" . "mit"))))))
+(test-equal 'name (invalid-key-field (lambda () (license->json (make-license "mit")))))
+(test-equal 'name (invalid-key-field (lambda () (license->scm (make-license "mit")))))
+
+;; Symbol keys are allowed.
+(define-json-mapping <license>
+  make-license
+  license?
+  json->license <=> license->json <=> scm->license <=> license->scm
+  (name license-name 'name))
+
+(test-equal "mit" (license-name (scm->license '((name . "mit")))))
+(test-equal '((name . "mit")) (license->scm (make-license "mit")))
+(test-equal "{\"name\":\"mit\"}" (license->json (make-license "mit")))
 
 ;; Nested records
 
