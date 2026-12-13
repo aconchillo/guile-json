@@ -84,8 +84,9 @@ the module:
 
 ## Reading JSON documents
 
-- (**json->scm** #:optional port #:key null ordered concatenated) : Reads a JSON
-  document from the given port, or from the current input port if none is given.
+- (**json->scm** #:optional port #:key null ordered symbol-keys concatenated) :
+  Reads a JSON document from the given port, or from the current input port if
+  none is given.
 
   Optional arguments:
 
@@ -98,13 +99,16 @@ the module:
   - *ordered* : indicate whether JSON objects order should be preserved (the
     default) or not.
 
+  - *symbol-keys* : if true, JSON object keys will be returned as symbols
+    instead of strings (the default).
+
   - *concatenated* : if true it tells the parser that more JSON documents might
     be present after a properly parsed document, otherwise the parser will fail
     if additional data is present after the first document (this is the
     default).
 
-- (**json-string->scm** str #:key null ordered) : Reads a JSON document from the
-  given string.
+- (**json-string->scm** str #:key null ordered symbol-keys) : Reads a JSON
+  document from the given string.
 
   Keyword arguments:
 
@@ -112,6 +116,9 @@ the module:
 
   - *ordered* : indicate whether JSON objects order should be preserved (the
     default) or not.
+
+  - *symbol-keys* : if true, JSON object keys will be returned as symbols
+    instead of strings (the default).
 
 
 ## Building JSON documents
@@ -152,9 +159,9 @@ the module:
 
 ## Reading JSON Text Sequences
 
-- (**json-seq->scm** #:optional port #:key null ordered handle-truncate
-  truncated-object) : Reads a stream of JSON documents from the given port, or
-  from the current input port if none is given.
+- (**json-seq->scm** #:optional port #:key null ordered symbol-keys
+  handle-truncate truncated-object) : Reads a stream of JSON documents from the
+  given port, or from the current input port if none is given.
 
   Optional arguments:
 
@@ -167,6 +174,9 @@ the module:
   - *ordered* : indicate whether JSON objects order should be preserved (the
     default) or not.
 
+  - *symbol-keys* : if true, JSON object keys will be returned as symbols
+    instead of strings (the default).
+
   - *handle-truncate* : defines how to handle data loss. Possible values:
 
     - *'throw*: throw an exception.
@@ -178,8 +188,9 @@ the module:
   - *truncated-object* : use this object if an object could not be parsed (to be
     used when setting *handle-truncate* to *'replace* value).
 
-- (**json-seq-string->scm** str #:key null ordered handle-truncate
-  truncated-object) : Reads a stream of JSON documents from the given string.
+- (**json-seq-string->scm** str #:key null ordered symbol-keys handle-truncate
+  truncated-object) : Reads a stream of JSON documents from the given
+  string.
 
   See keyword arguments for *json-seq->scm*.
 

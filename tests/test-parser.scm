@@ -142,6 +142,36 @@
 (test-equal "An author" (assoc-ref book "author"))
 (test-equal 29.99 (assoc-ref book "price"))
 
+;; Objects with symbol keys
+(test-equal '() (json-string->scm "{}" #:symbol-keys #t))
+(test-equal '((foo . "bar") (baz . 1))
+  (json-string->scm "{\"foo\":\"bar\",\"baz\":1}" #:symbol-keys #t))
+(test-equal '((baz . 1) (foo . "bar"))
+  (json-string->scm "{\"foo\":\"bar\",\"baz\":1}" #:symbol-keys #t #:ordered #f))
+(test-equal '((a . #(((b . 1)) ((c . ((d . "e")))))))
+  (json-string->scm "{\"a\":[{\"b\":1},{\"c\":{\"d\":\"e\"}}]}" #:symbol-keys #t))
+(test-equal (list (cons (string->symbol "with space") 1) (cons (string->symbol "") 2))
+  (json-string->scm "{\"with space\":1,\"\":2}" #:symbol-keys #t))
+(test-equal '((foo . "bar"))
+  (call-with-input-string "{\"foo\":\"bar\"}"
+    (lambda (p) (json->scm p #:symbol-keys #t))))
+(test-equal '((a . 1))
+  (stream-car (json-seq-string->scm "\x1e{\"a\":1}\n" #:symbol-keys #t)))
+
+;; Objects with symbol keys and duplicate keys (on both sides of the hash table
+;; threshold).
+(for-each
+ (lambda (n)
+   (test-equal (map (lambda (p) (cons (string->symbol (car p)) (cdr p)))
+                    (duplicate-keys-expected n))
+     (json-string->scm (duplicate-keys-json n) #:symbol-keys #t)))
+ '(2 30))
+
+;; Objects with symbol keys can be converted back to JSON.
+(test-equal "{\"foo\":\"bar\",\"baz\":{\"qux\":[1,2]}}"
+  (scm->json-string
+   (json-string->scm "{\"foo\":\"bar\",\"baz\":{\"qux\":[1,2]}}" #:symbol-keys #t)))
+
 ;; Some extra errors
 (test-error #t (json-string->scm "{"))
 (test-error #t (json-string->scm "]"))
