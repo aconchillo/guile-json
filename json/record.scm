@@ -54,6 +54,31 @@ scm->value procedure the key is required, e.g. (~a getter \"~a\" scm->value))"
   (let ((pair (assoc (field-key field key) table)))
     (if (pair? pair) (cdr pair) *unspecified*)))
 
+;; Nested records in define-json-type. A missing field (*unspecified*) or a
+;; JSON null ('null) is kept as it is, so it is not converted. This allows
+;; optional nested records and writing them back as null.
+
+(define (nested-value? v)
+  (not (or (unspecified? v) (eq? v 'null))))
+
+;; Convert V, a nested record or its alist, using PROC.
+(define (convert-nested proc v)
+  (if (nested-value? v) (proc v) v))
+
+;; Convert V, a JSON array (vector) of alists, into a list of records using
+;; PROC.
+(define (convert-nested-vector proc v)
+  (if (nested-value? v)
+      (map (lambda (e) (convert-nested proc e)) (vector->list v))
+      v))
+
+;; Convert V, a list of records, into a JSON array (vector) of alists using
+;; PROC.
+(define (convert-nested-list proc v)
+  (if (nested-value? v)
+      (list->vector (map (lambda (e) (convert-nested proc e)) v))
+      v))
+
 (define-syntax-rule (define-json-reader json->record ctor spec ...)
   "Define JSON->RECORD as a procedure that converts a JSON representation,
 read from a port, string, or alist, into a record created by CTOR and following
@@ -223,19 +248,23 @@ they would be defined by define-json-mapping."
                             #`(name
                                #,(gen-id #'rtd (cleanup-rtd #'rtd) "-" #'name)
                                key
-                               #,(if (vector? (syntax->datum #'field-rtd))
-                                     #`(lambda (v) (if (unspecified? v)
-                                                       *unspecified*
-                                                       (map #,(gen-id #'field-rtd "scm->" (cleanup-rtd #'field-rtd))
-                                                            (vector->list v))))
-                                     #`(lambda (v) (if (unspecified? v)
-                                                       *unspecified*
-                                                       (#,(gen-id #'field-rtd "scm->" (cleanup-rtd #'field-rtd)) v))))
+                               ;; The nested record converters are referenced
+                               ;; inside a lambda because the nested record
+                               ;; type might be defined later.
                                #,(if (vector? (syntax->datum #'field-rtd))
                                      #`(lambda (v)
-                                         (list->vector
-                                          (map #,(gen-id #'field-rtd (cleanup-rtd #'field-rtd) "->scm") v)))
-                                     (gen-id #'field-rtd (cleanup-rtd #'field-rtd) "->scm" ))))))
+                                         (convert-nested-vector
+                                          #,(gen-id #'field-rtd "scm->" (cleanup-rtd #'field-rtd)) v))
+                                     #`(lambda (v)
+                                         (convert-nested
+                                          #,(gen-id #'field-rtd "scm->" (cleanup-rtd #'field-rtd)) v)))
+                               #,(if (vector? (syntax->datum #'field-rtd))
+                                     #`(lambda (v)
+                                         (convert-nested-list
+                                          #,(gen-id #'field-rtd (cleanup-rtd #'field-rtd) "->scm") v))
+                                     #`(lambda (v)
+                                         (convert-nested
+                                          #,(gen-id #'field-rtd (cleanup-rtd #'field-rtd) "->scm") v)))))))
                        #'(field ...))))
          #'(define-json-mapping mapping-rtd
              constructor

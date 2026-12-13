@@ -386,6 +386,11 @@ When serializing a record to a JSON object it is possible to set a field to the
 deserializing a JSON object to a record, missing record fields in the JSON
 object will be set to \*unspecified\* in the record.
 
+JSON null values are kept as the 'null symbol in the record, including fields
+with nested records defined with *define-json-type* (e.g. `"link": null`). This
+also applies to null elements in arrays of nested records. Fields set to 'null
+are serialized as JSON null.
+
 
 # Examples
 
