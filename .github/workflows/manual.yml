@@ -6,8 +6,8 @@ name: Manual
 on:
   workflow_dispatch:
     inputs:
-      ref:
-        description: 'Tag, branch or commit to publish the manual from (e.g. 5.0.0)'
+      tag:
+        description: 'Release tag to publish the manual from (e.g. 5.0.0). A branch or commit also works.'
         required: true
 
 permissions:
@@ -31,7 +31,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ inputs.tag }}
       - name: Bootstrap
         run: autoreconf -vif
       - name: Configure
