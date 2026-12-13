@@ -57,29 +57,30 @@ scm->value procedure the key is required, e.g. (~a getter \"~a\" scm->value))"
   (let ((pair (assoc (field-key field key) table)))
     (if (pair? pair) (cdr pair) *unspecified*)))
 
-;; Nested records in define-json-type. A missing field (*unspecified*) or a
-;; JSON null ('null) is kept as it is, so it is not converted. This allows
-;; optional nested records and writing them back as null.
+;; Value conversions in define-json-type (nested records and #:decode or
+;; #:encode procedures). A missing field (*unspecified*) or a JSON null ('null)
+;; is kept as it is, so it is not converted. This allows optional fields and
+;; writing them back as null.
 
-(define (nested-value? v)
+(define (convertible-value? v)
   (not (or (unspecified? v) (eq? v 'null))))
 
-;; Convert V, a nested record or its alist, using PROC.
-(define (convert-nested proc v)
-  (if (nested-value? v) (proc v) v))
+;; Convert V using PROC, unless V is missing or null.
+(define (convert-value proc v)
+  (if (convertible-value? v) (proc v) v))
 
 ;; Convert V, a JSON array (vector) of alists, into a list of records using
 ;; PROC.
 (define (convert-nested-vector proc v)
-  (if (nested-value? v)
-      (map (lambda (e) (convert-nested proc e)) (vector->list v))
+  (if (convertible-value? v)
+      (map (lambda (e) (convert-value proc e)) (vector->list v))
       v))
 
 ;; Convert V, a list of records, into a JSON array (vector) of alists using
 ;; PROC.
 (define (convert-nested-list proc v)
-  (if (nested-value? v)
-      (list->vector (map (lambda (e) (convert-nested proc e)) v))
+  (if (convertible-value? v)
+      (list->vector (map (lambda (e) (convert-value proc e)) v))
       v))
 
 (define-syntax-rule (define-json-reader json->record ctor spec ...)
@@ -247,7 +248,91 @@ type to an alist."
        (list (gen-id rtd "json->" name)
              (gen-id rtd name "->json")
              (gen-id rtd "scm->" name)
-             (gen-id rtd name "->scm"))))))
+             (gen-id rtd name "->scm")))))
+
+  ;; Split SPECS (a list of syntax objects) at the first keyword. Return a
+  ;; pair with the specs before the keyword and the rest.
+  (define (split-at-keyword specs)
+    (let loop ((specs specs) (positional '()))
+      (if (or (null? specs) (keyword? (syntax->datum (car specs))))
+          (cons (reverse positional) specs)
+          (loop (cdr specs) (cons (car specs) positional)))))
+
+  ;; Return an alist of keyword options (#:decode and #:encode) and their
+  ;; expressions from OPTIONS, a list of syntax objects of field specification
+  ;; F.
+  (define (field-options f options)
+    (let loop ((options options) (result '()))
+      (if (null? options)
+          result
+          (let ((option (syntax->datum (car options))))
+            (cond
+             ((not (memq option '(#:decode #:encode)))
+              (syntax-violation 'define-json-type
+                                "unknown field option (expected #:decode or #:encode)"
+                                f (car options)))
+             ((null? (cdr options))
+              (syntax-violation 'define-json-type "missing value for field option"
+                                f (car options)))
+             ((assq option result)
+              (syntax-violation 'define-json-type "duplicate field option"
+                                f (car options)))
+             (else
+              (loop (cddr options) (acons option (cadr options) result))))))))
+
+  ;; Return the define-json-mapping field specification for F, a
+  ;; define-json-type field specification of record type RTD:
+  ;;
+  ;;   (field [key [type]] [#:decode proc] [#:encode proc])
+  (define (json-type-field rtd f)
+    (syntax-case f ()
+      ((field spec ...)
+       (let* ((split (split-at-keyword #'(spec ...)))
+              (positional (car split))
+              (options (field-options f (cdr split)))
+              (getter (gen-id rtd (cleanup-rtd rtd) "-" #'field)))
+         (cond
+          ((> (length positional) 2)
+           (syntax-violation 'define-json-type
+                             "invalid field specification (expected (field [key [type]] [#:decode proc] [#:encode proc]))"
+                             f))
+          ;; Nested record type.
+          ((= (length positional) 2)
+           (unless (null? options)
+             (syntax-violation 'define-json-type
+                               "#:decode and #:encode can't be used with a nested record type"
+                               f))
+           (let ((key (car positional))
+                 (type (cadr positional)))
+             ;; The nested record converters are referenced inside a lambda
+             ;; because the nested record type might be defined later.
+             #`(field
+                #,getter
+                #,key
+                #,(if (vector? (syntax->datum type))
+                      #`(lambda (v)
+                          (convert-nested-vector #,(gen-id type "scm->" (cleanup-rtd type)) v))
+                      #`(lambda (v)
+                          (convert-value #,(gen-id type "scm->" (cleanup-rtd type)) v)))
+                #,(if (vector? (syntax->datum type))
+                      #`(lambda (v)
+                          (convert-nested-list #,(gen-id type (cleanup-rtd type) "->scm") v))
+                      #`(lambda (v)
+                          (convert-value #,(gen-id type (cleanup-rtd type) "->scm") v))))))
+          ;; Custom value conversions.
+          ((pair? options)
+           (let ((key (if (null? positional)
+                          (symbol->string (syntax->datum #'field))
+                          (car positional)))
+                 (decode (assq-ref options #:decode))
+                 (encode (assq-ref options #:encode)))
+             #`(field
+                #,getter
+                #,key
+                #,(if decode #`(lambda (v) (convert-value #,decode v)) #'(lambda (v) v))
+                #,(if encode #`(lambda (v) (convert-value #,encode v)) #'(lambda (v) v)))))
+          (else
+           #`(field #,getter #,@positional))))))))
 
 (define-syntax define-json-type
   (lambda (x)
@@ -264,35 +349,7 @@ they would be defined by define-json-mapping."
                      (scm->record (gen-id #'rtd "scm->" (cleanup-rtd #'rtd)))
                      (record->scm (gen-id #'rtd (cleanup-rtd #'rtd) "->scm"))
                      ((fields ...)
-                      (map
-                       (lambda (f)
-                         (syntax-case f ()
-                           ((name)
-                            #`(name #,(gen-id #'rtd (cleanup-rtd #'rtd) "-" #'name)))
-                           ((name key)
-                            #`(name #,(gen-id #'rtd (cleanup-rtd #'rtd) "-" #'name) key))
-                           ((name key field-rtd)
-                            #`(name
-                               #,(gen-id #'rtd (cleanup-rtd #'rtd) "-" #'name)
-                               key
-                               ;; The nested record converters are referenced
-                               ;; inside a lambda because the nested record
-                               ;; type might be defined later.
-                               #,(if (vector? (syntax->datum #'field-rtd))
-                                     #`(lambda (v)
-                                         (convert-nested-vector
-                                          #,(gen-id #'field-rtd "scm->" (cleanup-rtd #'field-rtd)) v))
-                                     #`(lambda (v)
-                                         (convert-nested
-                                          #,(gen-id #'field-rtd "scm->" (cleanup-rtd #'field-rtd)) v)))
-                               #,(if (vector? (syntax->datum #'field-rtd))
-                                     #`(lambda (v)
-                                         (convert-nested-list
-                                          #,(gen-id #'field-rtd (cleanup-rtd #'field-rtd) "->scm") v))
-                                     #`(lambda (v)
-                                         (convert-nested
-                                          #,(gen-id #'field-rtd (cleanup-rtd #'field-rtd) "->scm") v)))))))
-                       #'(field ...))))
+                      (map (lambda (f) (json-type-field #'rtd f)) #'(field ...))))
          #'(define-json-mapping mapping-rtd
              constructor
              predicate

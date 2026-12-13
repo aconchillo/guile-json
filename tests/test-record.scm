@@ -359,6 +359,65 @@
         string<?)
   (exported-names '(tests public-types)))
 
+;; Check JSON types with #:decode and #:encode procedures.
+
+(define-json-type <manifest-type>
+  (product)
+  (train-number "trainNumber" #:decode string->number #:encode number->string)
+  (status #:decode string->symbol #:encode symbol->string)
+  (count #:decode (lambda (n) (* n 10)))
+  (label "label" #:encode string-upcase)
+  (wagons "wagons" #(<link-type>)))
+
+(define test-json-manifest
+  "{\"product\":\"ICE\",\"trainNumber\":\"369\",\"status\":\"open\",\"count\":2,\"label\":\"fast\",\"wagons\":[{\"type\":\"a\",\"url\":\"b\"}]}")
+
+(define test-manifest (json->manifest-type test-json-manifest))
+(test-equal "ICE" (manifest-type-product test-manifest))
+(test-equal 369 (manifest-type-train-number test-manifest))
+(test-equal 'open (manifest-type-status test-manifest))
+(test-equal 20 (manifest-type-count test-manifest))
+(test-equal "fast" (manifest-type-label test-manifest))
+(test-equal (list (make-link-type "a" "b")) (manifest-type-wagons test-manifest))
+
+(test-equal "{\"product\":\"ICE\",\"trainNumber\":\"369\",\"status\":\"open\",\"count\":20,\"label\":\"FAST\",\"wagons\":[{\"type\":\"a\",\"url\":\"b\"}]}"
+  (manifest-type->json test-manifest))
+(test-equal '(("trainNumber" . "1") ("status" . "closed"))
+  (manifest-type->scm (make-manifest-type *unspecified* 1 'closed *unspecified* *unspecified* *unspecified*)))
+(test-equal (make-manifest-type *unspecified* 1 'closed *unspecified* *unspecified* *unspecified*)
+  (scm->manifest-type '(("trainNumber" . "1") ("status" . "closed"))))
+
+;; Missing fields and nulls are not converted.
+(test-equal (make-manifest-type "ICE" *unspecified* *unspecified* *unspecified* *unspecified* *unspecified*)
+  (json->manifest-type "{\"product\":\"ICE\"}"))
+(test-equal (make-manifest-type *unspecified* 'null 'null *unspecified* *unspecified* *unspecified*)
+  (json->manifest-type "{\"trainNumber\":null,\"status\":null}"))
+(test-equal "{\"trainNumber\":null,\"status\":null}"
+  (manifest-type->json (make-manifest-type *unspecified* 'null 'null *unspecified* *unspecified* *unspecified*)))
+
+;; Invalid field specifications are rejected when expanding define-json-type.
+(define (json-type-syntax-error field)
+  (let ((module (make-fresh-user-module)))
+    (eval '(use-modules (json)) module)
+    (catch 'syntax-error
+      (lambda ()
+        (eval `(define-json-type <invalid-type> ,field) module)
+        #f)
+      (lambda (key who message . rest) message))))
+
+(test-equal "#:decode and #:encode can't be used with a nested record type"
+  (json-type-syntax-error '(link "link" <link-type> #:decode string->number)))
+(test-equal "missing value for field option"
+  (json-type-syntax-error '(id #:decode)))
+(test-equal "duplicate field option"
+  (json-type-syntax-error '(id #:decode string->number #:decode string->symbol)))
+(test-equal "unknown field option (expected #:decode or #:encode)"
+  (json-type-syntax-error '(id #:read string->number)))
+(test-equal "invalid field specification (expected (field [key [type]] [#:decode proc] [#:encode proc]))"
+  (json-type-syntax-error '(id "id" <link-type> extra)))
+(test-equal #f
+  (json-type-syntax-error '(id "id" #:decode string->number)))
+
 (let ((fail-count (test-runner-fail-count (test-runner-current))))
   (test-end "test-record")
   (exit (zero? fail-count)))
