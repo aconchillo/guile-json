@@ -344,6 +344,25 @@ create the same but directly using records we would use:
       in order to simplify things a list will be stored in the record field (see
       examples).
 
+- (**define-json-type-public** rtd (field key type) ...) : The same as
+  *define-json-type* but it also exports everything it defines from the current
+  module: the record type, constructor, predicate, field getters and record
+  to/from JSON conversions. This avoids having to list all of them in the
+  module's *#:export*. For example:
+
+```
+(define-module (myapp account)
+  #:use-module (json))
+
+(define-json-type-public <account>
+  (id)
+  (username))
+```
+
+  exports *<account>*, *make-account*, *account?*, *account-id*,
+  *account-username*, *json->account*, *account->json*, *scm->account* and
+  *account->scm*.
+
 - (**define-json-mapping** rtd ctor pred json->record [<=> record->json [<=>
   scm->record [<=> record->scm]]] (field getter key ...) ...) : Define a new mapping between a
   JSON object and a record type, à la SRFI-9.
