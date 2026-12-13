@@ -197,16 +197,18 @@
 ;; Object parsing helpers
 ;;
 
-(define (read-pair port null ordered)
+(define (read-pair port null ordered symbol-keys)
   ;; Read key.
-  (let ((key (json-read-string port)))
+  (let ((key (if symbol-keys
+                 (string->symbol (json-read-string port))
+                 (json-read-string port))))
     (skip-whitespaces port)
     (let ((ch (peek-char port)))
       (cond
        ;; Skip colon and read value.
        ((eqv? ch #\:)
         (read-char port)
-        (cons key (json-read port null ordered)))
+        (cons key (json-read port null ordered symbol-keys)))
        ;; Anything other than colon is an error.
        (else (json-exception port))))))
 
@@ -245,7 +247,7 @@
       (uniquify-keys/list (reverse! pairs))
       (uniquify-keys/hash (reverse! pairs) size)))
 
-(define (json-read-object port null ordered)
+(define (json-read-object port null ordered symbol-keys)
   (expect-delimiter port #\{)
   (let loop ((pairs '()) (size 0) (added #t))
     (skip-whitespaces port)
@@ -261,7 +263,7 @@
          (else (json-exception port))))
        ;; Read one pair and continue.
        ((eqv? ch #\")
-        (let ((pair (read-pair port null ordered)))
+        (let ((pair (read-pair port null ordered symbol-keys)))
           (loop (cons pair pairs) (1+ size) #t)))
        ;; Skip comma and read more pairs.
        ((eqv? ch #\,)
@@ -276,7 +278,7 @@
 ;; Array parsing helpers
 ;;
 
-(define (json-read-array port null ordered)
+(define (json-read-array port null ordered symbol-keys)
   (expect-delimiter port #\[)
   (skip-whitespaces port)
   (cond
@@ -286,7 +288,7 @@
     #())
    (else
     ;; Read first element in array.
-    (let loop ((values (list (json-read port null ordered))))
+    (let loop ((values (list (json-read port null ordered symbol-keys))))
       (skip-whitespaces port)
       (let ((ch (peek-char port)))
         (cond
@@ -295,7 +297,7 @@
          ;; Handle comma (if there's a comma there should be another element).
          ((eqv? ch #\,)
           (read-char port)
-          (loop (cons (json-read port null ordered) values)))
+          (loop (cons (json-read port null ordered symbol-keys) values)))
          ;; End of array.
          ((eqv? ch #\])
           (read-char port)
@@ -409,7 +411,7 @@
 ;; Main parser functions
 ;;
 
-(define (json-read port null ordered)
+(define (json-read port null ordered symbol-keys)
   (skip-whitespaces port)
   (let ((ch (peek-char port)))
     (cond
@@ -419,8 +421,8 @@
      ((eqv? ch #\t) (json-read-true port))
      ((eqv? ch #\f) (json-read-false port))
      ((eqv? ch #\n) (json-read-null port null))
-     ((eqv? ch #\{) (json-read-object port null ordered))
-     ((eqv? ch #\[) (json-read-array port null ordered))
+     ((eqv? ch #\{) (json-read-object port null ordered symbol-keys))
+     ((eqv? ch #\[) (json-read-array port null ordered symbol-keys))
      ((eqv? ch #\") (json-read-string port))
      ;; Anything else should be a number.
      (else (json-read-number port)))))
@@ -430,15 +432,17 @@
 ;;
 
 (define* (json->scm #:optional (port (current-input-port))
-                    #:key (null 'null) (ordered #t) (concatenated #f))
+                    #:key (null 'null) (ordered #t) (symbol-keys #f)
+                    (concatenated #f))
   "Parse a JSON document into native. Takes one optional argument,
 @var{port}, which defaults to the current input port from where the JSON
 document is read. It also takes a few of keyword arguments: @{null}: value for
 JSON's null, it defaults to the 'null symbol, @{ordered} to indicate whether
-JSON objects order should be preserved (the default) or not and @{concatenated}
-which can be used to tell the parser that more JSON documents might come after a
-properly parsed document."
-  (let loop ((value (json-read port null ordered)))
+JSON objects order should be preserved (the default) or not, @{symbol-keys} to
+indicate whether JSON object keys should be returned as symbols instead of
+strings (the default) and @{concatenated} which can be used to tell the parser
+that more JSON documents might come after a properly parsed document."
+  (let loop ((value (json-read port null ordered symbol-keys)))
     ;; Skip any trailing whitespaces.
     (skip-whitespaces port)
     (cond
@@ -450,23 +454,28 @@ properly parsed document."
       (cond (concatenated value)
             (else (json-exception port)))))))
 
-(define* (json-string->scm str #:key (null 'null) (ordered #t))
+(define* (json-string->scm str #:key (null 'null) (ordered #t) (symbol-keys #f))
   "Parse a JSON document into native. Takes a string argument,
-@var{str}, that contains the JSON document. It also takes a couple of keyword
-argument: @{null}: value for JSON's null, it defaults to the 'null symbol and
+@var{str}, that contains the JSON document. It also takes a few keyword
+arguments: @{null}: value for JSON's null, it defaults to the 'null symbol,
 @{ordered} to indicate whether JSON objects order should be preserved (the
-default) or not."
-  (call-with-input-string str (lambda (p) (json->scm p #:null null #:ordered ordered))))
+default) or not and @{symbol-keys} to indicate whether JSON object keys should
+be returned as symbols instead of strings (the default)."
+  (call-with-input-string str
+    (lambda (p)
+      (json->scm p #:null null #:ordered ordered #:symbol-keys symbol-keys))))
 
 (define* (json-seq->scm #:optional (port (current-input-port))
-                        #:key (null 'null) (ordered #t)
+                        #:key (null 'null) (ordered #t) (symbol-keys #f)
                         (handle-truncate 'skip) (truncated-object 'truncated))
   "Lazy parse a JSON text sequence from the port @var{port}.
 This procedure returns a stream of parsed documents. The optional argument
 @var{port} defines the port to read from and defaults to the current input
 port. It also takes a few keyword arguments: @{null}: value for JSON's null
 (defaults to the 'null symbol), @{ordered} to indicate whether JSON objects
-order should be preserved (the default) or not, @{handle-truncate}: defines how
+order should be preserved (the default) or not, @{symbol-keys} to indicate
+whether JSON object keys should be returned as symbols instead of strings (the
+default), @{handle-truncate}: defines how
 to handle data loss, @{truncated-object}: used to replace unparsable
 objects. Allowed values for @{handle-truncate} argument are 'throw (throw an
 exception), 'stop (stop parsing and end the stream), 'skip (default, skip
@@ -495,7 +504,7 @@ and return @{truncated-object} instead)."
                   (skip-record-separators port)
                   (catch 'json-invalid
                     (lambda ()
-                      (let ((next (json-read port null ordered)))
+                      (let ((next (json-read port null ordered symbol-keys)))
                         (if (eqv? #\lf (peek-char port))
                             (begin
                               (read-char port)
@@ -505,14 +514,14 @@ and return @{truncated-object} instead)."
                       (handle-truncation port)))))))))
     (port->stream port read-entry)))
 
-(define* (json-seq-string->scm str #:key (null 'null) (ordered #t)
+(define* (json-seq-string->scm str #:key (null 'null) (ordered #t) (symbol-keys #f)
                                (handle-truncate 'skip) (truncated-object 'truncated))
   "Lazy parse a JSON text sequence from the string @var{str}.
 This procedure returns a stream of parsed documents and also takes the same
 keyword arguments as @code{json-seq->scm}."
   (call-with-input-string str
     (lambda (p)
-      (json-seq->scm p #:null null #:ordered ordered
+      (json-seq->scm p #:null null #:ordered ordered #:symbol-keys symbol-keys
                      #:handle-truncate handle-truncate
                      #:truncated-object truncated-object))))
 
