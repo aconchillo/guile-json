@@ -270,6 +270,50 @@
 (test-equal (make-account-type "11111" "jane" (list (make-link-type "test" "http://guile.json")))
   (json->account-type (account-type->json test-account-type)))
 
+;; Check JSON types with null nested objects. The field keeps 'null, the same
+;; as non-nested fields, so it can be written back as null.
+
+(define-json-type <account-type>
+  (id)
+  (link "link" <link-type>)
+  (links "links" #(<link-type>)))
+
+(define test-json-account
+  "{\"id\":\"11111\",\"link\":null,\"links\":null}")
+
+(define test-account-type (json->account-type test-json-account))
+(test-equal 'null (account-type-link test-account-type))
+(test-equal 'null (account-type-links test-account-type))
+
+(test-equal test-json-account (account-type->json test-account-type))
+
+(test-equal (make-account-type "11111" 'null 'null)
+  (scm->account-type (account-type->scm test-account-type)))
+
+;; Null elements in a vector of nested objects are kept too.
+(define test-json-account
+  "{\"id\":\"11111\",\"links\":[{\"type\":\"test\",\"url\":\"http://guile.json\"},null]}")
+
+(define test-account-type (json->account-type test-json-account))
+(test-equal (list (make-link-type "test" "http://guile.json") 'null)
+  (account-type-links test-account-type))
+
+(test-equal test-json-account (account-type->json test-account-type))
+
+;; Nested types can be defined after the type that uses them.
+
+(define-json-type <later-account-type>
+  (id)
+  (link "link" <later-link-type>))
+
+(define-json-type <later-link-type>
+  (url))
+
+(test-equal (make-later-account-type "11111" (make-later-link-type "http://guile.json"))
+  (json->later-account-type "{\"id\":\"11111\",\"link\":{\"url\":\"http://guile.json\"}}"))
+(test-equal 'null
+  (later-account-type-link (json->later-account-type "{\"id\":\"11111\",\"link\":null}")))
+
 (let ((fail-count (test-runner-fail-count (test-runner-current))))
   (test-end "test-record")
   (exit (zero? fail-count)))
