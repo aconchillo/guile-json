@@ -8,6 +8,7 @@
                 "automake"
                 "make"
                 "pkg-config"
+                "texinfo"
                 "guile"))
         (package->development-manifest
           (specification->package "guile"))))

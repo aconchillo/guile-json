@@ -1,0 +1,55 @@
+name: Manual
+
+# Publish the HTML manual to GitHub Pages. Releases are not made from GitHub,
+# so this is run by hand from the Actions tab after a release, giving the
+# release tag (or any branch or commit) to publish the manual from.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish the manual from (e.g. 5.0.0). A branch or commit also works.'
+        required: true
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Install dependencies
+        run: |
+          sudo apt update
+          sudo apt install automake autoconf libtool pkg-config make texinfo
+          sudo apt install guile-3.0 guile-3.0-libs guile-3.0-dev
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+      - name: Bootstrap
+        run: autoreconf -vif
+      - name: Configure
+        run: ./configure
+      - name: Build HTML manual
+        run: make -C doc html
+      - name: Upload manual
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: doc/guile-json.html
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-22.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

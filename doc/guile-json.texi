@@ -1,0 +1,1151 @@
+\input texinfo   @c -*-texinfo-*-
+@c %**start of header
+@setfilename guile-json.info
+@documentencoding UTF-8
+@settitle Guile-JSON Reference Manual
+@c %**end of header
+
+@include version.texi
+
+@copying
+This manual documents Guile-JSON version @value{VERSION}, a JSON module for
+GNU Guile.
+
+Copyright @copyright{} 2013-2026 Aleix Conchillo Flaqué
+
+@quotation
+Guile-JSON is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation; either version 3 of the License, or (at your option) any later
+version.
+
+This manual is part of Guile-JSON and is distributed under the same terms.
+@end quotation
+@end copying
+
+@dircategory The Algorithmic Language Scheme
+@direntry
+* Guile-JSON: (guile-json).     JSON module for Guile.
+@end direntry
+
+@titlepage
+@title Guile-JSON Reference Manual
+@subtitle For Guile-JSON @value{VERSION}, @value{UPDATED}
+@author Aleix Conchillo Flaqué
+@page
+@vskip 0pt plus 1filll
+@insertcopying
+@end titlepage
+
+@contents
+
+@ifnottex
+@node Top
+@top Guile-JSON
+
+@insertcopying
+@end ifnottex
+
+@menu
+* Introduction::                What Guile-JSON is and what it can do.
+* Installation::                Getting Guile-JSON up and running.
+* A Quick Tour::                Reading and writing your first documents.
+* JSON and Scheme Values::      How JSON values map to Scheme values.
+* Reading JSON::                Parsing JSON documents.
+* Writing JSON::                Building JSON documents.
+* JSON Text Sequences::         Streams of JSON documents (RFC 7464).
+* Records::                     Mapping JSON objects to records.
+* GOOPS Objects::               Mapping JSON objects to GOOPS instances.
+* Errors::                      What happens when things go wrong.
+
+* Concept Index::
+* Procedure Index::
+@end menu
+
+@c *********************************************************************
+@node Introduction
+@chapter Introduction
+
+@cindex JSON
+JSON (JavaScript Object Notation) is a lightweight, text-based format for
+exchanging data. It is everywhere: web APIs, configuration files, log
+records, you name it. Guile-JSON lets you read and write JSON documents from
+GNU Guile, turning them into plain Scheme values that you can work with using
+everything Guile already offers.
+
+Here's what Guile-JSON can do for you:
+
+@itemize
+@item
+Parse and build JSON documents that comply with the specification at
+@uref{https://json.org}.
+
+@item
+Convert JSON documents to native Scheme values (strings, numbers, vectors,
+association lists, booleans and symbols) and back.
+
+@item
+Pretty print JSON documents.
+
+@item
+Read and write JSON text sequences (RFC 7464) and parse concatenated JSON
+documents.
+
+@item
+Map JSON objects to Scheme records, generating the record type and all the
+conversion procedures for you.
+
+@item
+Map JSON objects to GOOPS objects, controlling the conversion with slot
+options.
+@end itemize
+
+Guile-JSON is written in pure Scheme and works with Guile 2.2 and 3.0.
+
+@c *********************************************************************
+@node Installation
+@chapter Installation
+
+@cindex installation
+If your distribution already packages Guile-JSON, that's the easiest way to
+get it. For example, with GNU Guix you can simply run:
+
+@example
+$ guix install guile-json
+@end example
+
+Otherwise, download the latest release tarball from
+@uref{https://download.savannah.gnu.org/releases/guile-json/}, unpack it and
+run the usual sequence:
+
+@example
+$ ./configure --prefix=<guile-prefix>
+$ make
+$ sudo make install
+@end example
+
+@noindent
+where @code{<guile-prefix>} should preferably be the same prefix as your
+system's Guile installation (for example, @file{/usr}). At the end,
+@command{configure} tells you which prefix and library directory your Guile
+uses.
+
+If you are building from a Git checkout instead of a release tarball, you
+first need to generate the @command{configure} script:
+
+@example
+$ autoreconf -vif
+@end example
+
+If everything went well, you should be up and running:
+
+@example
+$ guile
+scheme@@(guile-user)> (use-modules (json))
+scheme@@(guile-user)> (scm->json #(1 2 3))
+[1,2,3]
+@end example
+
+@cindex load path
+If you installed Guile-JSON in a different prefix than Guile itself, you need
+to tell Guile where to find it, for example:
+
+@example
+$ GUILE_LOAD_PATH=/usr/local/share/guile/site/3.0 \
+  GUILE_LOAD_COMPILED_PATH=/usr/local/lib/guile/3.0/site-ccache \
+  guile
+@end example
+
+@c *********************************************************************
+@node A Quick Tour
+@chapter A Quick Tour
+
+Before diving into the details, let's take a quick look at what working with
+Guile-JSON feels like. Everything you need is in the @code{(json)} module:
+
+@lisp
+(use-modules (json))
+@end lisp
+
+Say we have the following JSON document describing a book:
+
+@example
+@{
+  "title": "Structure and Interpretation of Computer Programs",
+  "authors": ["Harold Abelson", "Gerald Jay Sussman"],
+  "year": 1985,
+  "available": true
+@}
+@end example
+
+Reading it gives us an association list, the Scheme way to represent a JSON
+object, with a vector for the JSON array:
+
+@lisp
+(define book
+  (json-string->scm
+   "@{\"title\": \"Structure and Interpretation of Computer Programs\",
+     \"authors\": [\"Harold Abelson\", \"Gerald Jay Sussman\"],
+     \"year\": 1985, \"available\": true@}"))
+
+book
+@result{} (("title" . "Structure and Interpretation of Computer Programs")
+    ("authors" . #("Harold Abelson" "Gerald Jay Sussman"))
+    ("year" . 1985)
+    ("available" . #t))
+
+(assoc-ref book "year")
+@result{} 1985
+@end lisp
+
+Going the other way around is just as easy. Any Scheme value made of the
+types Guile-JSON understands can be written as JSON:
+
+@lisp
+(scm->json-string '(("title" . "The Little Schemer") ("year" . 1974)))
+@result{} "@{\"title\":\"The Little Schemer\",\"year\":1974@}"
+@end lisp
+
+If you prefer something more readable, ask for pretty printing and write it
+to the current output port:
+
+@lisp
+(scm->json '(("title" . "The Little Schemer")
+             ("authors" . #("Daniel P. Friedman" "Matthias Felleisen")))
+           #:pretty #t)
+@print{} @{
+@print{}   "title": "The Little Schemer",
+@print{}   "authors": [
+@print{}     "Daniel P. Friedman",
+@print{}     "Matthias Felleisen"
+@print{}   ]
+@print{} @}
+@end lisp
+
+And when your data has a well known shape, you can let Guile-JSON define a
+record type and its conversion procedures for you (@pxref{Records}):
+
+@lisp
+(define-json-type <book>
+  (title)
+  (year)
+  (available))
+
+(define b (json->book "@{\"title\": \"The Little Schemer\", \"year\": 1974@}"))
+
+(book-title b)
+@result{} "The Little Schemer"
+
+(book->json (make-book "The Seasoned Schemer" 1995 #t))
+@result{} "@{\"title\":\"The Seasoned Schemer\",\"year\":1995,\"available\":true@}"
+@end lisp
+
+That's really most of it! The rest of this manual goes through each of these
+pieces in detail.
+
+@c *********************************************************************
+@node JSON and Scheme Values
+@chapter JSON and Scheme Values
+
+@cindex types, mapping
+When Guile-JSON reads a JSON document it converts each JSON value into a
+Scheme value, and when it writes a document it does the opposite. The
+correspondence is as follows:
+
+@multitable {JSON object} {association list}
+@headitem JSON @tab Scheme
+@item string @tab string
+@item number @tab number
+@item object @tab association list
+@item array @tab vector
+@item @code{true} @tab @code{#t}
+@item @code{false} @tab @code{#f}
+@item @code{null} @tab the symbol @code{null}
+@end multitable
+
+@cindex arrays
+@cindex objects
+You might wonder why JSON arrays are vectors and JSON objects are association
+lists, and not the other way around. If arrays were lists, there would be no
+way to tell apart an empty array from an empty object, and an array of pairs
+would look like an object. Using vectors for arrays and alists for objects
+keeps the two unambiguous, and alists play nicely with procedures like
+@code{assoc-ref}. You can read the original
+@uref{https://lists.gnu.org/archive/html/guile-user/2018-12/msg00039.html,
+discussion} for more details.
+
+A few more things worth knowing:
+
+@itemize
+@cindex numbers
+@item
+JSON integers are read as exact integers, of any size. Numbers with a
+fractional part are read as inexact reals. When writing, exact rationals like
+@code{1/2} are written as floating point numbers (@code{0.5}). Infinities,
+NaNs and complex numbers have no JSON representation and are rejected.
+
+@cindex keys
+@item
+Object keys are read as strings, unless you ask for symbols
+(@pxref{Reading JSON}). When writing, keys can be strings, symbols or numbers.
+
+@cindex symbols
+@item
+Symbols other than the null value are written as JSON strings, so
+@code{'foo} becomes @code{"foo"}.
+
+@cindex null
+@item
+The symbol @code{null} represents JSON's @code{null} by default, but every
+reading and writing procedure accepts a @code{#:null} keyword argument to use
+any other value instead, such as @code{#nil}. The value is compared with
+@code{eq?}.
+
+@cindex lists
+@item
+Plain Scheme lists are @emph{not} JSON arrays. Use vectors instead, for
+example with @code{list->vector}. The empty list @code{'()} is the empty
+object @code{@{@}}.
+@end itemize
+
+@c *********************************************************************
+@node Reading JSON
+@chapter Reading JSON
+
+@cindex reading
+@cindex parsing
+There are two procedures to read a JSON document: one reads from a port and
+the other one from a string.
+
+@deffn {Scheme Procedure} json->scm [port] [#:null 'null] [#:ordered #t] @
+  [#:symbol-keys #f] [#:concatenated #f]
+Read a JSON document from @var{port}, or from the current input port if
+@var{port} is not given, and return its Scheme value.
+
+@var{null} is the value used for JSON's @code{null}.
+
+When @var{ordered} is true, the default, the key/value pairs of the returned
+association lists are in the same order as in the document. When false,
+their order is not specified (it currently is the reverse order).
+
+When @var{symbol-keys} is true, object keys are returned as symbols instead
+of strings.
+
+When @var{concatenated} is false, the default, the document must be the only
+thing in the input (besides whitespace), otherwise an error is raised. When
+true, the parser stops after the first complete document and leaves the rest
+of the input in the port, so the next call reads the following document.
+@end deffn
+
+@deffn {Scheme Procedure} json-string->scm str [#:null 'null] [#:ordered #t] @
+  [#:symbol-keys #f]
+Read a JSON document from the string @var{str}. The keyword arguments are the
+same as for @code{json->scm}.
+@end deffn
+
+Here are a few examples:
+
+@lisp
+(json-string->scm "[1, 2.5, true, null, \"caf\\u00e9\"]")
+@result{} #(1 2.5 #t null "café")
+
+(json-string->scm "[1, null]" #:null #nil)
+@result{} #(1 #nil)
+
+(call-with-input-file "config.json" json->scm)
+@result{} ...
+@end lisp
+
+@section Object keys as symbols
+
+@cindex symbol keys
+Object keys are strings by default, which is the safest choice since JSON keys
+can be any string at all. But if you'd rather use symbols, which are
+convenient with procedures like @code{assq-ref}, use @code{#:symbol-keys}:
+
+@lisp
+(json-string->scm "@{\"name\": \"guile\", \"meta\": @{\"stars\": 10@}@}"
+                  #:symbol-keys #t)
+@result{} ((name . "guile") (meta (stars . 10)))
+@end lisp
+
+Only keys are converted, at any nesting level; values are left alone. Since
+the writing procedures accept symbol keys, the result can be written back to
+JSON without changes.
+
+@section Duplicate keys
+
+@cindex duplicate keys
+JSON doesn't forbid an object from repeating a key, as in
+@code{@{"a": 1, "b": 2, "a": 3@}}. In that case Guile-JSON keeps a single
+entry for the key, at the position where the key first appeared and with the
+value of its last occurrence, the same as Python or Ruby do:
+
+@lisp
+(json-string->scm "@{\"a\": 1, \"b\": 2, \"a\": 3@}")
+@result{} (("a" . 3) ("b" . 2))
+@end lisp
+
+@section Concatenated documents
+
+@cindex concatenated JSON
+Some programs write several JSON documents one after the other into the same
+stream, with nothing but optional whitespace in between. You can read them one
+at a time with @code{#:concatenated}:
+
+@lisp
+(call-with-input-string "@{\"a\": 1@} [2, 3] \"four\""
+  (lambda (port)
+    (list (json->scm port #:concatenated #t)
+          (json->scm port #:concatenated #t)
+          (json->scm port #:concatenated #t))))
+@result{} ((("a" . 1)) #(2 3) "four")
+@end lisp
+
+Note that trying to read past the last document raises an error, since there
+is no document left to read. If you control how the documents are written,
+JSON text sequences are a more robust alternative (@pxref{JSON Text
+Sequences}).
+
+@c *********************************************************************
+@node Writing JSON
+@chapter Writing JSON
+
+@cindex writing
+@cindex building
+Just like for reading, there is a procedure to write a JSON document to a port
+and another one to return it as a string.
+
+@deffn {Scheme Procedure} scm->json native [port] [#:solidus #f] @
+  [#:unicode #f] [#:null 'null] [#:validate #t] [#:pretty #f]
+Write the Scheme value @var{native} as a JSON document to @var{port}, or to
+the current output port if @var{port} is not given.
+
+When @var{solidus} is true, the slash character (@code{/}) is escaped as
+@code{\/}. This is sometimes used to safely embed JSON in HTML
+@code{<script>} tags.
+
+When @var{unicode} is true, characters above U+00FF are escaped with
+@code{\u} sequences (or a surrogate pair for characters above U+FFFF), so the
+document only contains characters from the Latin-1 range. Control characters
+are always escaped.
+
+@var{null} is the value that represents JSON's @code{null}.
+
+When @var{validate} is true, the default, the whole value is checked before
+anything is written, so invalid values don't produce partial output. You can
+turn validation off if you know the value is valid and want to save some
+time.
+
+When @var{pretty} is true, the document is written with newlines and an
+indentation of two spaces.
+@end deffn
+
+@deffn {Scheme Procedure} scm->json-string native [#:solidus #f] @
+  [#:unicode #f] [#:null 'null] [#:validate #t] [#:pretty #f]
+Return the Scheme value @var{native} as a JSON document in a string. The
+keyword arguments are the same as for @code{scm->json}.
+@end deffn
+
+Let's see some examples:
+
+@lisp
+(scm->json-string "hello world")
+@result{} "\"hello world\""
+
+(scm->json-string #(1 2 3))
+@result{} "[1,2,3]"
+
+(scm->json-string '(("project" . "foo") ("author" . "bar")))
+@result{} "@{\"project\":\"foo\",\"author\":\"bar\"@}"
+
+(scm->json-string '((project . foo) (tags . #(lisp scheme))))
+@result{} "@{\"project\":\"foo\",\"tags\":[\"lisp\",\"scheme\"]@}"
+
+(scm->json-string 1/3)
+@result{} "0.3333333333333333"
+
+(scm->json-string "</script>" #:solidus #t)
+@result{} "\"<\\/script>\""
+
+(scm->json-string "λ café" #:unicode #t)
+@result{} "\"\\u03bb café\""
+@end lisp
+
+Since documents are just Scheme values, quasiquote is a handy way to build
+them from variables:
+
+@lisp
+(define values #(234 98.56))
+
+(scm->json-string `(("values" . ,values) ("count" . ,(vector-length values))))
+@result{} "@{\"values\":[234,98.56],\"count\":2@}"
+@end lisp
+
+@c *********************************************************************
+@node JSON Text Sequences
+@chapter JSON Text Sequences
+
+@cindex JSON text sequences
+@cindex RFC 7464
+JSON text sequences, defined in RFC 7464, are a simple format to put many JSON
+documents in a single stream, which is useful for logs or for streaming data
+over a network. Each document is preceded by an ASCII record separator
+character (@code{RS}, @code{#\x1e}) and followed by a newline. A nice property
+of this format is that a corrupted document, for example one that was cut
+short, doesn't prevent reading the documents after it.
+
+@cindex streams
+Reading a sequence returns a lazy stream of documents, as provided by the
+@code{(ice-9 streams)} module, so documents are only parsed as you consume
+them.
+
+@deffn {Scheme Procedure} json-seq->scm [port] [#:null 'null] [#:ordered #t] @
+  [#:symbol-keys #f] [#:handle-truncate 'skip] [#:truncated-object 'truncated]
+Return a stream of the documents read from the JSON text sequence in
+@var{port}, or in the current input port if @var{port} is not given.
+
+@var{null}, @var{ordered} and @var{symbol-keys} have the same meaning as for
+@code{json->scm} (@pxref{Reading JSON}).
+
+@var{handle-truncate} tells what to do with a document that can't be parsed:
+
+@table @code
+@item skip
+Skip it and continue with the next document. This is the default.
+@item replace
+Skip it and return @var{truncated-object} in its place.
+@item stop
+End the stream.
+@item throw
+Raise a @code{json-invalid} error.
+@end table
+@end deffn
+
+@deffn {Scheme Procedure} json-seq-string->scm str [#:null 'null] @
+  [#:ordered #t] [#:symbol-keys #f] [#:handle-truncate 'skip] @
+  [#:truncated-object 'truncated]
+Return a stream of the documents read from the JSON text sequence in the
+string @var{str}. The keyword arguments are the same as for
+@code{json-seq->scm}.
+@end deffn
+
+@deffn {Scheme Procedure} scm->json-seq objects [port] [#:solidus #f] @
+  [#:null 'null] [#:validate #t]
+Write the list of Scheme values @var{objects} as a JSON text sequence to
+@var{port}, or to the current output port if @var{port} is not given. The
+keyword arguments have the same meaning as for @code{scm->json}
+(@pxref{Writing JSON}). Each document is written in a single line, and
+characters above U+00FF are always escaped.
+@end deffn
+
+@deffn {Scheme Procedure} scm->json-seq-string objects [#:solidus #f] @
+  [#:null 'null] [#:validate #t]
+Return the list of Scheme values @var{objects} as a JSON text sequence in a
+string. The keyword arguments are the same as for @code{scm->json-seq}.
+@end deffn
+
+For example, here we write three documents and read them back, with a broken
+document in the middle:
+
+@lisp
+(use-modules (ice-9 streams))
+
+(scm->json-seq-string '(1 "two" ((three . 3))))
+@result{} "\x1e1\n\x1e\"two\"\n\x1e@{\"three\":3@}\n"
+
+(stream->list
+ (json-seq-string->scm "\x1e1\n\x1e@{\"broken\n\x1e[3]\n"
+                       #:handle-truncate 'replace))
+@result{} (1 truncated #(3))
+@end lisp
+
+@c *********************************************************************
+@node Records
+@chapter Records
+
+@cindex records
+Association lists are great for exploring a document, but when your data has a
+known structure it's often nicer to work with records: you get a constructor,
+a predicate, getters with meaningful names and errors when you mistype them.
+Guile-JSON can define record types for your JSON objects, together with all
+the procedures to convert them to and from JSON.
+
+There are two macros to do this. @code{define-json-type} is the simplest one:
+you describe the fields and it generates everything else. When you need more
+control, @code{define-json-mapping} lets you name every procedure and decide
+how each value is converted. Both are available from the @code{(json)}
+module.
+
+@menu
+* Defining JSON Types::         The easy way.
+* Exporting JSON Types::        Making all the generated names public.
+* JSON Mappings::               Full control over records.
+* Missing Fields and Null::     Optional fields and JSON null.
+* Records and Compilation::     Recompiling after upgrading Guile-JSON.
+@end menu
+
+@node Defining JSON Types
+@section Defining JSON Types
+
+Imagine we have the following user account information:
+
+@example
+@{
+  "id": 1234,
+  "username": "jane"
+@}
+@end example
+
+We can define a record type for it like this:
+
+@lisp
+(define-json-type <account>
+  (id)
+  (username))
+@end lisp
+
+@cindex generated procedures
+This defines the @code{<account>} record type and a few procedures, whose
+names come from the type name without the angle brackets:
+
+@table @code
+@item make-account
+The constructor, taking one argument per field in order.
+@item account?
+The predicate.
+@item account-id
+@itemx account-username
+The getters, one per field.
+@item json->account
+Convert a JSON document, given as a port, a string or an association list,
+into a record.
+@item account->json
+Convert a record into a JSON string.
+@item scm->account
+Convert an association list into a record.
+@item account->scm
+Convert a record into an association list.
+@end table
+
+So we can now do:
+
+@lisp
+(define account (json->account "@{\"id\": 1234, \"username\": \"jane\"@}"))
+
+account
+@result{} #<<account> id: 1234 username: "jane">
+
+(account-username account)
+@result{} "jane"
+
+(account->json (make-account 4321 "joe"))
+@result{} "@{\"id\":4321,\"username\":\"joe\"@}"
+
+(account->scm account)
+@result{} (("id" . 1234) ("username" . "jane"))
+@end lisp
+
+@deffn {Scheme Syntax} define-json-type rtd field-spec @dots{}
+Define the record type @var{rtd} and its constructor, predicate, getters and
+conversion procedures, as described above. Each @var{field-spec} has the
+form:
+
+@lisp
+(field [key [type]] [#:decode decode] [#:encode encode])
+@end lisp
+
+@table @var
+@item field
+The name of the record field, which is also used for the getter name.
+
+@item key
+The key of the field in the JSON object, a string. It defaults to the field
+name.
+
+@item type
+The record type of a nested object, defined with @code{define-json-type}. Use
+@code{#(type)} for an array of nested objects.
+
+@item decode
+A procedure to convert the value read from JSON into the value stored in the
+record.
+
+@item encode
+A procedure to convert the value stored in the record into the value written
+to JSON.
+@end table
+
+@var{decode} and @var{encode} can't be combined with a @var{type}, and either
+of them can be given alone. Invalid field specifications are reported as
+syntax errors when the macro is expanded.
+@end deffn
+
+@subsection Different JSON keys
+
+@cindex keys
+JSON keys often follow conventions that don't look great as Scheme names, like
+@code{userName} or @code{user_name}. Just give the key after the field name:
+
+@lisp
+(define-json-type <account>
+  (id)
+  (username "user_name"))
+
+(account-username (json->account "@{\"id\": 1, \"user_name\": \"jane\"@}"))
+@result{} "jane"
+@end lisp
+
+@subsection Nested objects
+
+@cindex nested records
+Objects often contain other objects. If a field contains an object of another
+JSON type, give its type after the key, and use the vector syntax for an
+array of them:
+
+@lisp
+(define-json-type <link>
+  (url))
+
+(define-json-type <account>
+  (id)
+  (home "home" <link>)
+  (links "links" #(<link>)))
+
+(define account
+  (json->account
+   "@{\"id\": 1, \"home\": @{\"url\": \"a\"@}, \"links\": [@{\"url\": \"b\"@}]@}"))
+
+(link-url (account-home account))
+@result{} "a"
+
+(account-links account)
+@result{} (#<<link> url: "b">)
+@end lisp
+
+Note how the array is stored in the record as a list, not a vector. This
+makes it easier to work with records, for example when creating them:
+
+@lisp
+(make-account 2 (make-link "a") (list (make-link "b") (make-link "c")))
+@end lisp
+
+The nested type can be defined before or after the type that uses it.
+
+@subsection Converting values
+
+@cindex converting values
+Sometimes the values in a JSON document are not quite what you want in your
+records. Numbers sent as strings or symbols sent as strings are common
+examples. The @code{#:decode} and @code{#:encode} options convert a field's
+value when reading and writing it:
+
+@lisp
+(define-json-type <train>
+  (number "trainNumber" #:decode string->number #:encode number->string)
+  (status #:decode string->symbol #:encode symbol->string))
+
+(define train (json->train "@{\"trainNumber\": \"369\", \"status\": \"open\"@}"))
+
+train
+@result{} #<<train> number: 369 status: open>
+
+(train->json train)
+@result{} "@{\"trainNumber\":\"369\",\"status\":\"open\"@}"
+@end lisp
+
+As you can see with @code{status}, the key can be omitted when using these
+options. The conversion procedures are not called for missing fields or for
+JSON @code{null} (@pxref{Missing Fields and Null}), so @code{string->number}
+above never has to deal with them.
+
+@node Exporting JSON Types
+@section Exporting JSON Types
+
+@cindex exporting
+@code{define-json-type} defines quite a few names, and if your types live in
+their own module you probably want to export all of them. Listing every
+getter in @code{#:export}, and keeping the list up to date when fields
+change, gets tedious quickly. That's what @code{define-json-type-public} is
+for.
+
+@deffn {Scheme Syntax} define-json-type-public rtd field-spec @dots{}
+The same as @code{define-json-type}, but also export everything it defines
+from the current module: the record type, constructor, predicate, getters
+and conversion procedures.
+@end deffn
+
+For example, this module exports @code{<account>}, @code{make-account},
+@code{account?}, @code{account-id}, @code{account-username},
+@code{json->account}, @code{account->json}, @code{scm->account} and
+@code{account->scm}, without listing any of them:
+
+@lisp
+(define-module (myapp account)
+  #:use-module (json))
+
+(define-json-type-public <account>
+  (id)
+  (username))
+@end lisp
+
+@node JSON Mappings
+@section JSON Mappings
+
+@cindex mappings
+@code{define-json-type} is built on top of a more general macro,
+@code{define-json-mapping}. With it you name the record type and every
+procedure yourself, similar to SRFI-9's @code{define-record-type}, choose
+which conversion procedures to define, and provide your own value
+conversions.
+
+@deffn {Scheme Syntax} define-json-mapping rtd ctor pred json->record @
+  [<=> record->json [<=> scm->record [<=> record->scm]]] field-spec @dots{}
+Define the record type @var{rtd} with constructor @var{ctor} and predicate
+@var{pred}, and the procedure @var{json->record} to convert a JSON document,
+given as a port, a string or an association list, into a record.
+
+Optionally, after each @code{<=>}, define @var{record->json} to convert a
+record into a JSON string, @var{scm->record} to convert an association list
+into a record and @var{record->scm} to convert a record into an association
+list. They must be given in this order.
+
+Each @var{field-spec} has the form:
+
+@lisp
+(field getter [key [scm->value [value->scm]]])
+@end lisp
+
+@table @var
+@item field
+The name of the record field.
+
+@item getter
+The name of the getter procedure.
+
+@item key
+The key of the field in the JSON object. It must be a string, or a symbol if
+you work with association lists that have symbol keys. It defaults to the
+field name.
+
+@item scm->value
+A procedure to convert the value read from JSON into the value stored in the
+record.
+
+@item value->scm
+A procedure to convert the value stored in the record into the value written
+to JSON.
+@end table
+@end deffn
+
+Here is a mapping that only reads JSON and converts one of its fields:
+
+@lisp
+(define-json-mapping <package> make-package package?
+  json->package
+  (name    package-name)
+  (license package-license "license" string->symbol))
+
+(package-license (json->package "@{\"name\": \"guile\", \"license\": \"gpl3+\"@}"))
+@result{} gpl3+
+@end lisp
+
+There are a couple of differences with @code{define-json-type} to keep in mind:
+
+@itemize
+@item
+The key is positional, so you have to give it in order to give
+@var{scm->value}, even if it's the same as the field name. If you forget it,
+the procedure would be taken as the key. Guile-JSON detects this and raises
+an error when the record is read or written.
+
+@item
+@var{scm->value} is called for every field, including missing ones, in which
+case it receives @code{*unspecified*}. @var{value->scm} is not called for
+fields set to @code{*unspecified*}. Nested records are not converted for you,
+but you can use the generated procedures of the nested type as conversion
+procedures.
+@end itemize
+
+@node Missing Fields and Null
+@section Missing Fields and Null
+
+@cindex missing fields
+@cindex optional fields
+@cindex null
+Not every document has every field. When reading a document that doesn't
+have a field, the record field is set to @code{*unspecified*}. In the other
+direction, fields set to @code{*unspecified*} are not written, which is how
+you make a field optional:
+
+@lisp
+(define-json-type <account>
+  (id)
+  (username))
+
+(json->account "@{\"id\": 1@}")
+@result{} #<<account> id: 1 username: #<unspecified>>
+
+(account->json (make-account 1 *unspecified*))
+@result{} "@{\"id\":1@}"
+@end lisp
+
+JSON @code{null} is different from a missing field: it's kept as the symbol
+@code{null} in the record and written back as @code{null}. This also applies
+to fields with nested types, arrays of nested types and their elements, and
+fields with @code{#:decode} or @code{#:encode}:
+
+@lisp
+(define-json-type <account>
+  (id)
+  (home "home" <link>))
+
+(json->account "@{\"id\": 1, \"home\": null@}")
+@result{} #<<account> id: 1 home: null>
+
+(account->json (make-account 1 'null))
+@result{} "@{\"id\":1,\"home\":null@}"
+@end lisp
+
+@node Records and Compilation
+@section Records and Compilation
+
+@cindex compilation
+@cindex macros
+@code{define-json-type} and @code{define-json-mapping} are macros, so the code
+they generate becomes part of your own compiled code. Guile recompiles a file
+when the file itself changes, but not when a macro it uses changes in another
+module. So after upgrading Guile-JSON, make sure to recompile the code that
+uses these macros, for example by removing its compiled files from Guile's
+cache (usually under @file{~/.cache/guile/ccache}) or doing a clean build of
+your project. Otherwise your records keep the behavior of the old version.
+
+@c *********************************************************************
+@node GOOPS Objects
+@chapter GOOPS Objects
+
+@cindex GOOPS
+If your program uses GOOPS, Guile's object system, you can convert JSON
+documents directly into instances of your classes and back. This lives in its
+own module, so you need to load it in addition to GOOPS:
+
+@lisp
+(use-modules (oop goops)
+             (json goops))
+@end lisp
+
+Unlike records, there's nothing to define besides your class. Slots map to
+JSON keys with the same name:
+
+@lisp
+(define-class <account> ()
+  (id       #:init-keyword #:id       #:getter account-id)
+  (username #:init-keyword #:username #:getter account-username))
+
+(define account (json->object <account> "@{\"id\": 1, \"username\": \"jane\"@}"))
+
+(account-username account)
+@result{} "jane"
+
+(object->json (make <account> #:id 2 #:username "joe"))
+@result{} "@{\"id\":2,\"username\":\"joe\"@}"
+@end lisp
+
+When reading, keys that are not in the document leave their slot untouched,
+so it keeps its initial value or stays unbound. When writing, unbound slots
+are not written.
+
+@menu
+* Slot Options::                Controlling how each slot is converted.
+* GOOPS Procedures::            Converting objects and documents.
+@end menu
+
+@node Slot Options
+@section Slot Options
+
+@cindex slot options
+You control how each slot is converted with additional slot options in your
+class definition.
+
+@table @code
+@item #:json-key @var{key}
+Use @var{key}, a string, as the JSON key instead of the slot name.
+
+@item #:type @var{class}
+The slot contains an instance of @var{class}, which is converted from and to
+a JSON object. Use @code{(vector @var{class})} for a JSON array stored in the
+slot as a vector, or @code{(list @var{class})} for one stored as a list. JSON
+@code{null} is kept as the symbol @code{null}.
+
+@item #:json-deserializer @var{proc}
+Convert the value read from JSON with @var{proc} before storing it in the
+slot. It takes precedence over @code{#:type}.
+
+@item #:json-serializer @var{proc}
+Convert the slot value with @var{proc} before writing it to JSON. It takes
+precedence over @code{#:type}.
+
+@item #:json-deserializable? @var{bool}
+When false, the slot is never set from a JSON document. Defaults to true.
+
+@item #:json-serializable? @var{bool}
+When false, the slot is never written to a JSON document. Defaults to true.
+This is useful for things like passwords.
+@end table
+
+Here is a class that uses all of them:
+
+@lisp
+(define-class <link> ()
+  (url #:init-keyword #:url #:getter link-url))
+
+(define-class <user> ()
+  (id       #:init-keyword #:id)
+  (name     #:init-keyword #:name #:json-key "user_name")
+  (password #:init-keyword #:password #:json-serializable? #f)
+  (role     #:init-value 'member #:json-deserializable? #f)
+  (created  #:init-keyword #:created
+            #:json-deserializer string->number
+            #:json-serializer number->string)
+  (home     #:init-keyword #:home #:type <link>)
+  (links    #:init-keyword #:links #:type (list <link>)))
+
+(define user
+  (json->object <user>
+                "@{\"id\": 1, \"user_name\": \"jane\", \"password\": \"secret\",
+                  \"role\": \"admin\", \"created\": \"2026\",
+                  \"home\": @{\"url\": \"a\"@}, \"links\": [@{\"url\": \"b\"@}]@}"))
+
+(slot-ref user 'role)
+@result{} member
+
+(slot-ref user 'created)
+@result{} 2026
+
+(map link-url (slot-ref user 'links))
+@result{} ("b")
+
+(object->json user)
+@result{} "@{\"id\":1,\"user_name\":\"jane\",\"role\":\"member\",\"created\":\"2026\",
+    \"home\":@{\"url\":\"a\"@},\"links\":[@{\"url\":\"b\"@}]@}"
+@end lisp
+
+Note how the password was read but not written, and the role was written but
+not read.
+
+@node GOOPS Procedures
+@section GOOPS Procedures
+
+@deffn {Scheme Procedure} json->object class input
+Create an instance of @var{class} from the JSON document in @var{input},
+which can be a port, a string or an association list.
+@end deffn
+
+@deffn {Scheme Procedure} json->object! object input
+Set the slots of the existing @var{object} from the JSON document in
+@var{input}, which can be a port, a string or an association list, and return
+@var{object}. Slots whose keys are not in the document are left untouched.
+@end deffn
+
+@deffn {Scheme Procedure} scm->object class scm
+Create an instance of @var{class} from the association list @var{scm}.
+@end deffn
+
+@deffn {Scheme Procedure} scm->object! object scm
+Set the slots of the existing @var{object} from the association list
+@var{scm}, and return @var{object}.
+@end deffn
+
+@deffn {Scheme Procedure} object->json object [port]
+Return @var{object} as a JSON string, or write it to @var{port} if given.
+@end deffn
+
+@deffn {Scheme Procedure} object->scm object
+Return @var{object} as an association list.
+@end deffn
+
+@code{json->object!} is handy to update an object with a partial document:
+
+@lisp
+(define account (make <account> #:id 3))
+
+(json->object! account "@{\"username\": \"joe\"@}")
+
+(list (account-id account) (account-username account))
+@result{} (3 "joe")
+@end lisp
+
+@cindex introspection
+The following procedures return the JSON settings of a slot definition,
+applying the defaults for options that are not given. They are useful if you
+build your own tools on top of @code{(json goops)}. You can get the slot
+definitions of a class with @code{class-slots}.
+
+@deffn {Scheme Procedure} slot-json-key slot
+Return the JSON key of @var{slot}, which defaults to the slot name as a string.
+@end deffn
+
+@deffn {Scheme Procedure} slot-json-serializable? slot
+@deffnx {Scheme Procedure} slot-json-deserializable? slot
+Return whether @var{slot} is written to or read from JSON documents.
+@end deffn
+
+@deffn {Scheme Procedure} slot-json-serializer slot
+@deffnx {Scheme Procedure} slot-json-deserializer slot
+Return the procedure used to convert the value of @var{slot} when writing or
+reading it, taking @code{#:type} into account.
+@end deffn
+
+@deffn {Scheme Procedure} slot-definition-type slot
+Return the @code{#:type} option of @var{slot}, or @code{#f} if it has none.
+@end deffn
+
+@c *********************************************************************
+@node Errors
+@chapter Errors
+
+@cindex errors
+@cindex exceptions
+@cindex json-invalid
+When something goes wrong reading or writing a document, Guile-JSON raises a
+@code{json-invalid} exception.
+
+When reading, the exception's argument is the port being read, so you can
+find out where the problem is with @code{port-line} and @code{port-column}.
+Keep in mind that, as everywhere in Guile, lines are counted from 0:
+
+@lisp
+(call-with-input-string "@{\n  \"a\": 1,\n  \"b\": ]\n@}"
+  (lambda (port)
+    (catch 'json-invalid
+      (lambda ()
+        (json->scm port))
+      (lambda (key port)
+        (format #f "invalid JSON at line ~a, column ~a"
+                (1+ (port-line port)) (port-column port))))))
+@result{} "invalid JSON at line 3, column 7"
+@end lisp
+
+When writing, the exception's argument is the value that can't be written:
+
+@lisp
+(scm->json-string +nan.0)
+@error{} Throw to key `json-invalid' with args `(+nan.0)'.
+@end lisp
+
+Record procedures raise a @code{wrong-type-arg} error if a field key is not a
+string or a symbol, which usually means a conversion procedure was given in
+place of the key (@pxref{JSON Mappings}).
+
+@c *********************************************************************
+@node Concept Index
+@unnumbered Concept Index
+
+@printindex cp
+
+@node Procedure Index
+@unnumbered Procedure Index
+
+@printindex fn
+
+@bye
