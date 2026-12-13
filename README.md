@@ -3,6 +3,7 @@
 
 [![GNU Guile 2.2](https://github.com/aconchillo/guile-json/actions/workflows/guile2.2.yml/badge.svg)](https://github.com/aconchillo/guile-json/actions/workflows/guile2.2.yml)
 [![GNU Guile 3.0](https://github.com/aconchillo/guile-json/actions/workflows/guile3.0.yml/badge.svg)](https://github.com/aconchillo/guile-json/actions/workflows/guile3.0.yml)
+[![docs](https://img.shields.io/badge/docs-manual-blue)](https://aconchillo.github.io/guile-json/)
 
 guile-json is a JSON module for [GNU Guile](https://www.gnu.org/software/guile/).
 
