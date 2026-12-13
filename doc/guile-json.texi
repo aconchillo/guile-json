@@ -252,15 +252,15 @@ When Guile-JSON reads a JSON document it converts each JSON value into a
 Scheme value, and when it writes a document it does the opposite. The
 correspondence is as follows:
 
-@multitable {JSON object} {association list}
-@headitem JSON @tab Scheme
-@item string @tab string
-@item number @tab number
-@item object @tab association list
-@item array @tab vector
-@item @code{true} @tab @code{#t}
-@item @code{false} @tab @code{#f}
-@item @code{null} @tab the symbol @code{null}
+@multitable {@code{false}} {the symbol @code{null}} {@code{@{"a": 1, "b": 2@}}} {@code{(("a" . 1) ("b" . 2))}}
+@headitem JSON @tab Scheme @tab JSON example @tab Scheme example
+@item string @tab string @tab @code{"hello"} @tab @code{"hello"}
+@item number @tab number @tab @code{42}, @code{2.5} @tab @code{42}, @code{2.5}
+@item object @tab association list @tab @code{@{"a": 1, "b": 2@}} @tab @code{(("a" . 1) ("b" . 2))}
+@item array @tab vector @tab @code{[1, 2, 3]} @tab @code{#(1 2 3)}
+@item @code{true} @tab @code{#t} @tab @code{true} @tab @code{#t}
+@item @code{false} @tab @code{#f} @tab @code{false} @tab @code{#f}
+@item @code{null} @tab the symbol @code{null} @tab @code{null} @tab @code{null}
 @end multitable
 
 @cindex arrays

@@ -20,3 +20,8 @@
 #
 
 info_TEXINFOS = guile-json.texi
+
+# Include our style in the HTML manual.
+AM_MAKEINFOHTMLFLAGS = --css-include=$(srcdir)/manual.css
+
+EXTRA_DIST = manual.css

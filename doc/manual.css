@@ -1,0 +1,26 @@
+/* Style for the HTML manual. */
+
+table.multitable {
+  border-collapse: collapse;
+  margin: 1em 0;
+}
+
+table.multitable th,
+table.multitable td {
+  border: 1px solid #ccc;
+  padding: 0.3em 0.8em;
+  text-align: left;
+  vertical-align: top;
+}
+
+table.multitable th {
+  background-color: #f2f2f2;
+}
+
+pre.lisp-preformatted,
+pre.example-preformatted {
+  background-color: #f6f6f6;
+  border-radius: 4px;
+  padding: 0.6em 1em;
+  overflow-x: auto;
+}
