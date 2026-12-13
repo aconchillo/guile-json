@@ -1,11 +1,9 @@
 name: Manual
 
-# Publish the HTML manual to GitHub Pages when a release is tagged, so the
-# published manual always matches the latest release. It can also be published
-# by hand from the Actions tab, from any tag, branch or commit.
+# Publish the HTML manual to GitHub Pages. Releases are not made from GitHub,
+# so this is run by hand from the Actions tab after a release, giving the
+# release tag (or any branch or commit) to publish the manual from.
 on:
-  push:
-    tags: [ '[0-9]*' ]
   workflow_dispatch:
     inputs:
       ref:
@@ -33,8 +31,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          # The given ref when run by hand, otherwise the pushed tag.
-          ref: ${{ inputs.ref || github.ref }}
+          ref: ${{ inputs.ref }}
       - name: Bootstrap
         run: autoreconf -vif
       - name: Configure
