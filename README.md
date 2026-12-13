@@ -323,14 +323,16 @@ create the same but directly using records we would use:
 
 ### Macros
 
-- (**define-json-type** rtd (field key type) ...) : Define a new mapping between
+- (**define-json-type** rtd (field [key [type]] [#:decode proc] [#:encode proc])
+  ...) : Define a new mapping between
   a JSON object and a record type. This will automatically define the record
   constructor, the predicate, all field getters and record to/from JSON
   conversions. For more control use *define-json-mapping*.
 
   - *rtd* : the name of the record type.
 
-  - *((field key type) ...)* : a series of field specifications.
+  - *((field [key [type]] [#:decode proc] [#:encode proc]) ...)* : a series of
+    field specifications.
 
     - *field* : the name of a JSON object field.
 
@@ -343,6 +345,26 @@ create the same but directly using records we would use:
       same record type by using the vector syntax *#(type)*. However, note that
       in order to simplify things a list will be stored in the record field (see
       examples).
+
+    - *#:decode proc* : an optional procedure to convert the value read from
+      JSON to the value stored in the record.
+
+    - *#:encode proc* : an optional procedure to convert the value stored in the
+      record to the value written to JSON.
+
+    *#:decode* and *#:encode* can be given without a *key*, in which case the
+    field name is used, but they can't be used together with a *type*. They
+    are not called for missing fields (\*unspecified\*) or JSON null values
+    ('null), which are kept as they are. For example:
+
+```
+(define-json-type <train>
+  (number "trainNumber" #:decode string->number #:encode number->string)
+  (status #:decode string->symbol #:encode symbol->string))
+
+> (json->train "{\"trainNumber\": \"369\", \"status\": \"open\"}")
+#<<train> number: 369 status: open>
+```
 
 - (**define-json-type-public** rtd (field key type) ...) : The same as
   *define-json-type* but it also exports everything it defines from the current
