@@ -366,7 +366,10 @@ create the same but directly using records we would use:
 
     - *key* : a different name for the field of this JSON object. If given, this
       name will be used instead of the field name when serializing or
-      deserializing.
+      deserializing. It must be a string (or a symbol if working with alists
+      with symbol keys). The key is required when giving *scm->value*, even if
+      it's the same as the field name (e.g. `(license info-license "license"
+      string->license)`), otherwise an error will be raised.
 
     - *scm->value* : an optional procedure that will be used to convert native
       values supported by guile-json to the value contained in the record. Used
