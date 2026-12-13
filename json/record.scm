@@ -31,7 +31,10 @@
   #:use-module (json builder)
   #:use-module (json parser)
   #:use-module (srfi srfi-9)
-  #:export (<=> define-json-mapping define-json-type))
+  #:export (<=>
+            define-json-mapping
+            define-json-type
+            define-json-type-public))
 
 (define <=> '<=>)
 
@@ -200,33 +203,57 @@ type to an alist."
        (define-native-writer record->scm
          (field getter spec ...) ...)))))
 
+;; Helpers to generate the names of the procedures defined by define-json-type
+;; (e.g. make-account, account-id or json->account for <account>). They are
+;; used at expansion time.
+(eval-when (expand load eval)
+  (define (gen-id template-id . args)
+    (datum->syntax
+     template-id
+     (string->symbol
+      (apply string-append
+             (map (lambda (x)
+                    (if (string? x) x (symbol->string (syntax->datum x))))
+                  args)))))
+
+  (define (cleanup-single-rtd template-id)
+    (datum->syntax
+     template-id
+     (string->symbol
+      (string-delete
+       (lambda (c) (or (eq? c #\<) (eq? c #\>)))
+       (symbol->string (syntax->datum template-id))))))
+
+  (define (cleanup-vector-rtd template-id)
+    (cleanup-single-rtd (datum->syntax template-id (vector-ref (syntax->datum template-id) 0))))
+
+  (define (cleanup-rtd template-id)
+    (if (vector? (syntax->datum template-id))
+        (cleanup-vector-rtd template-id)
+        (cleanup-single-rtd template-id)))
+
+  ;; Return all the names defined by define-json-type for RTD and FIELDS: the
+  ;; record type, constructor, predicate, getters and conversion procedures.
+  (define (json-type-names rtd fields)
+    (let ((name (cleanup-rtd rtd)))
+      (append
+       (list rtd
+             (gen-id rtd "make-" name)
+             (gen-id rtd name "?"))
+       (map (lambda (f)
+              (syntax-case f ()
+                ((field spec ...) (gen-id rtd name "-" #'field))))
+            fields)
+       (list (gen-id rtd "json->" name)
+             (gen-id rtd name "->json")
+             (gen-id rtd "scm->" name)
+             (gen-id rtd name "->scm"))))))
+
 (define-syntax define-json-type
   (lambda (x)
     "Define RTD as a record type with the given FIELDs. This will automatically
 define a record and its constructor, predicate and fields with their getters as
 they would be defined by define-json-mapping."
-    (define (gen-id template-id . args)
-      (datum->syntax
-       template-id
-       (string->symbol
-        (apply string-append
-               (map (lambda (x)
-                      (if (string? x) x (symbol->string (syntax->datum x))))
-                    args)))))
-    (define (cleanup-single-rtd template-id)
-      (datum->syntax
-       template-id
-       (string->symbol
-        (string-delete
-         (lambda (c) (or (eq? c #\<) (eq? c #\>)))
-         (symbol->string (syntax->datum template-id))))))
-    (define (cleanup-vector-rtd template-id)
-      (cleanup-single-rtd (datum->syntax template-id (vector-ref (syntax->datum template-id) 0))))
-
-    (define (cleanup-rtd template-id)
-      (if (vector? (syntax->datum template-id))
-          (cleanup-vector-rtd template-id)
-          (cleanup-single-rtd template-id)))
     (syntax-case x (<=>)
       ((_ rtd field ...)
        (with-syntax ((mapping-rtd #'rtd)
@@ -271,5 +298,17 @@ they would be defined by define-json-mapping."
              predicate
              json->record <=> record->json <=> scm->record <=> record->scm
              fields ...))))))
+
+(define-syntax define-json-type-public
+  (lambda (x)
+    "Define RTD as a record type with the given FIELDs, as define-json-type
+does, and export the record type, its constructor, predicate, getters and
+conversion procedures from the current module."
+    (syntax-case x ()
+      ((_ rtd field ...)
+       (with-syntax (((name ...) (json-type-names #'rtd #'(field ...))))
+         #'(begin
+             (define-json-type rtd field ...)
+             (export name ...)))))))
 
 ;;; (json record) ends here
